@@ -16,6 +16,11 @@ const COMMUNITY_PARTNERS = [
     websiteUrl:
       "https://www.marriott.com/en-us/hotels/chiln-lincolnshire-marriott-resort/overview/?cid=NAT_google_hotel_url",
   },
+  {
+    name: "Eddie Merlot's Steakhouse Lincolnshire",
+    logoSrc: cloudinaryImage("eddie_merlots_logo"),
+    websiteUrl: "https://www.eddiemerlots.com/lincolnshire/",
+  },
 ]
 
 export default function CommunityPartnersSection() {
@@ -30,14 +35,14 @@ export default function CommunityPartnersSection() {
           <div className="mx-auto mt-5 h-1 w-24 bg-salon-blue" />
         </div>
 
-        <div className="mt-10 grid grid-cols-1 gap-6 sm:grid-cols-2">
+        <div className="mt-10 grid grid-cols-1 gap-8 md:grid-cols-3">
           {COMMUNITY_PARTNERS.map((partner) => (
             <Link
               key={partner.name}
               href={partner.websiteUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="group flex items-center justify-center rounded-2xl border border-black/10 bg-white p-4 shadow-sm transition hover:border-primary/40 hover:shadow-md"
+              className="group flex items-center justify-center p-4 transition hover:opacity-80"
               aria-label={`Visit ${partner.name}`}
             >
               <div className="relative h-24 w-full max-w-[320px]">
