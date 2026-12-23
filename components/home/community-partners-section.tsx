@@ -42,10 +42,10 @@ export default function CommunityPartnersSection() {
               href={partner.websiteUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="group flex items-center justify-center p-4 transition hover:opacity-80"
+              className="group flex flex-col items-center justify-center gap-3 p-4 transition hover:opacity-80"
               aria-label={`Visit ${partner.name}`}
             >
-              <div className="relative h-24 w-full max-w-[320px]">
+              <div className="relative h-24 w-full max-w-[320px] shrink-0">
                 <Image
                   src={partner.logoSrc}
                   alt={`${partner.name} logo`}
@@ -54,6 +54,9 @@ export default function CommunityPartnersSection() {
                   sizes="(max-width: 640px) 85vw, 320px"
                 />
               </div>
+              <h3 className="text-center text-sm font-medium leading-snug text-black/80 sm:text-base">
+                {partner.name}
+              </h3>
             </Link>
           ))}
         </div>
