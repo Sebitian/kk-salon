@@ -1,5 +1,6 @@
 import Link from "next/link"
 import { VIDEOS } from "@/lib/cloudinary"
+import { GOOGLE_MAPS_SEARCH_URL } from "@/lib/site"
 
 export default function HeroSection() {
   return (
@@ -19,12 +20,12 @@ export default function HeroSection() {
       <div className="relative z-10 flex flex-col justify-center items-center w-full h-full px-4 sm:px-6">
         <div className="mt-8 lg:mt-12 mb-3 sm:mb-4 flex flex-wrap items-center justify-center gap-3 sm:gap-4">
           <Link
-            href="https://maps.google.com/maps?q=Salon%20Bennett%2C%20185%20N%20Milwaukee%20Ave%20Suite%20120%2C%20Lincolnshire%2C%20IL%2060069"
+            href={GOOGLE_MAPS_SEARCH_URL}
             target="_blank"
             rel="noopener noreferrer"
             className="text-center text-white/90 text-xs sm:text-sm font-medium uppercase drop-shadow-[0_4px_14px_rgba(0,0,0,0.45)] hover:text-white transition-colors"
           >
-            <span className="block tracking-[0.2em]">185 Milwaukee Ave</span>
+            <span className="block tracking-[0.2em]">185 N Milwaukee Ave</span>
             <span className="block tracking-[0.2em]">Lincolnshire, IL</span>
           </Link>
           <span className="text-white/60 text-xs sm:text-sm">|</span>
@@ -36,7 +37,7 @@ export default function HeroSection() {
           </Link>
         </div>
         <div className="w-full max-w-5xl px-4 py-6 sm:px-8 sm:py-8 lg:py-10">
-          <div className="flex flex-col items-center gap-1 sm:gap-2">
+          <h1 className="flex flex-col items-center gap-1 sm:gap-2 m-0 font-inherit">
             <span className="block text-center text-white text-3xl sm:text-5xl lg:text-6xl xl:text-7xl font-light leading-none tracking-[0.16em] sm:tracking-[0.24em] uppercase drop-shadow-[0_4px_20px_rgba(0,0,0,0.5)] pl-[0.16em] sm:pl-[0.24em]">
               Luxury
             </span>
@@ -54,7 +55,7 @@ export default function HeroSection() {
             <span className="block text-center text-white text-3xl sm:text-5xl lg:text-6xl xl:text-7xl font-light leading-none tracking-[0.16em] sm:tracking-[0.24em] uppercase drop-shadow-[0_4px_20px_rgba(0,0,0,0.5)] pl-[0.16em] sm:pl-[0.24em]">
               Experience
             </span>
-          </div>
+          </h1>
 
           <div className="mt-9 sm:mt-11 flex flex-wrap items-center justify-center gap-3 sm:gap-4">
             <Link

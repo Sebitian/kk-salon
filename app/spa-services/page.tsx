@@ -2,18 +2,22 @@ import type { Metadata } from "next"
 import SpaServicesHero from "@/components/services/spa-services-hero"
 import ServicesContent from "@/components/services/services-content"
 import { SPA_SERVICES_SECTIONS } from "@/components/services/spa-services-data"
+import JsonLdScript from "@/components/seo/json-ld-script"
+import { absoluteUrl, breadcrumbListJsonLd } from "@/lib/site"
 
 export const metadata: Metadata = {
-  title: "Spa Services & Pricing | Facials, Massage Therapies, Makeup & Body - Kossof Salon Spa",
+  title: "Spa Services & Pricing | Facials, Massage & Body",
   description:
     "Explore our full menu of luxury spa services: lash extensions, waxing, lashes + brows, makeup artistry, facials, advanced facial treatments, body treatments, massage therapies, and spa enhancements.",
-  keywords:
-    "spa services, lash extensions, classic lashes, hybrid lashes, wet set lashes, makeup artistry, facials, microdermabrasion, LED facial, body treatments, body wrap, body scrub, massage, waxing, lash lift, deep tissue massage, hot stone massage, couples massage, aromatherapy",
+  alternates: {
+    canonical: absoluteUrl("/spa-services"),
+  },
   openGraph: {
-    title: "Kossof Spa Services & Pricing",
+    title: "Spa Services & Pricing | Facials, Massage & Body",
     description:
       "Luxury spa services including makeup artistry, facials, body treatments, and massage therapies. View our full pricing menu and book your appointment.",
     type: "website",
+    url: absoluteUrl("/spa-services"),
     images: [
       {
         url: "https://images.unsplash.com/photo-1544161515-4ab6ce6db874?w=1200&h=630&fit=crop",
@@ -25,9 +29,15 @@ export const metadata: Metadata = {
   },
 }
 
+const breadcrumbs = breadcrumbListJsonLd([
+  { name: "Home", path: "/" },
+  { name: "Spa Services", path: "/spa-services" },
+])
+
 export default function SpaServicesPage() {
   return (
     <>
+      <JsonLdScript data={breadcrumbs} />
       <SpaServicesHero />
       <ServicesContent
         sections={SPA_SERVICES_SECTIONS}

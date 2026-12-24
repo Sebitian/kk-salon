@@ -2,18 +2,22 @@ import type { Metadata } from "next"
 import WeddingsServicesHero from "@/components/services/weddings-services-hero"
 import ServicesContent from "@/components/services/services-content"
 import { WEDDINGS_SERVICES_SECTIONS } from "@/components/services/weddings-services-data"
+import JsonLdScript from "@/components/seo/json-ld-script"
+import { absoluteUrl, breadcrumbListJsonLd } from "@/lib/site"
 
 export const metadata: Metadata = {
-  title: "weddings / events | Bridal Hair & Makeup - Kossof Salon Spa",
+  title: "Weddings & Events | Bridal Hair & Makeup",
   description:
-    "Explore our weddings / events menu with in-salon and on-location bridal hair and makeup for brides and bridal parties.",
-  keywords:
-    "weddings / events, bridal hair, bridal makeup, wedding day hair, wedding day makeup, on-location bridal services",
+    "Explore our weddings and events menu with in-salon and on-location bridal hair and makeup for brides and bridal parties.",
+  alternates: {
+    canonical: absoluteUrl("/weddings-services"),
+  },
   openGraph: {
-    title: "Kossof weddings / events",
+    title: "Weddings & Events | Bridal Hair & Makeup",
     description:
-      "Bridal hair and makeup services for weddings / events, with in-salon and on-location options.",
+      "Bridal hair and makeup services for weddings and events, with in-salon and on-location options.",
     type: "website",
+    url: absoluteUrl("/weddings-services"),
     images: [
       {
         url: "https://images.unsplash.com/photo-1519741497674-611481863552?w=1200&h=630&fit=crop",
@@ -25,9 +29,15 @@ export const metadata: Metadata = {
   },
 }
 
+const breadcrumbs = breadcrumbListJsonLd([
+  { name: "Home", path: "/" },
+  { name: "Weddings & Events", path: "/weddings-services" },
+])
+
 export default function WeddingsServicesPage() {
   return (
     <>
+      <JsonLdScript data={breadcrumbs} />
       <WeddingsServicesHero />
       <ServicesContent
         sections={WEDDINGS_SERVICES_SECTIONS}

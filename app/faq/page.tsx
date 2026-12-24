@@ -2,8 +2,10 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import LanguagesSpoken from "@/components/languages-spoken";
+import JsonLdScript from "@/components/seo/json-ld-script";
 import { IMAGES } from "@/lib/cloudinary";
 import { SALON_LANGUAGE_NAMES, SALON_LANGUAGES_SENTENCE } from "@/lib/languages";
+import { absoluteUrl, breadcrumbListJsonLd, SITE_URL } from "@/lib/site";
 
 const faqItems = [
   {
@@ -54,31 +56,20 @@ const faqItems = [
 ];
 
 export const metadata: Metadata = {
-  title:
-    "Kossof Salon Spa FAQ | Salon, Spa, and weddings / events in Lincolnshire, IL",
+  title: "FAQ | Salon, Spa & Weddings in Lincolnshire, IL",
   description:
-    "Frequently asked questions about Kossof Salon Spa in Lincolnshire, IL, including booking, consultations, cancellation policy, salon services, spa services, weddings / events, and business hours.",
-  keywords: [
-    "Kossof Salon Spa FAQ",
-    "Lincolnshire salon FAQ",
-    "salon services Lincolnshire IL",
-    "spa services Lincolnshire IL",
-    "wedding hair and makeup Lincolnshire",
-    "hair color consultation",
-    "salon cancellation policy",
-    "bridal hair and makeup pricing",
-    "salon languages spoken",
-  ],
+    "Frequently asked questions about Kossof Salon Spa in Lincolnshire, IL, including booking, consultations, cancellation policy, salon services, spa services, weddings and events, and business hours.",
   openGraph: {
-    title: "Kossof Salon Spa FAQ",
+    title: "FAQ | Salon, Spa & Weddings in Lincolnshire, IL",
     description:
-      "Answers to common questions about appointments, policies, and salon, spa, and weddings / events at Kossof Salon Spa.",
+      "Answers to common questions about appointments, policies, and salon, spa, and wedding services at Kossof Salon Spa.",
     type: "website",
     locale: "en_US",
     siteName: "Kossof Salon Spa",
+    url: absoluteUrl("/faq"),
   },
   alternates: {
-    canonical: "https://kossofsalonspa.com/faq",
+    canonical: absoluteUrl("/faq"),
   },
 };
 
@@ -97,10 +88,10 @@ const faqSchema = {
 
 const localBusinessSchema = {
   "@context": "https://schema.org",
-  "@type": "HairSalon",
+  "@type": ["BeautySalon", "HairSalon"],
   name: "Kossof Salon Spa",
   image: IMAGES.faqBg,
-  url: "https://kossofsalonspa.com",
+  url: SITE_URL,
   telephone: "847-821-6604",
   email: "info@kossofsalonspa.com",
   address: {
@@ -141,19 +132,17 @@ const localBusinessSchema = {
   availableLanguage: SALON_LANGUAGE_NAMES,
 };
 
+const breadcrumbs = breadcrumbListJsonLd([
+  { name: "Home", path: "/" },
+  { name: "FAQ", path: "/faq" },
+]);
+
 export default function FAQPage() {
   return (
     <>
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(faqSchema) }}
-      />
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{
-          __html: JSON.stringify(localBusinessSchema),
-        }}
-      />
+      <JsonLdScript data={faqSchema} />
+      <JsonLdScript data={localBusinessSchema} />
+      <JsonLdScript data={breadcrumbs} />
 
       <main style={{ fontFamily: "var(--font-montserrat), sans-serif" }}>
         <section className="relative py-20 mb-12 pt-40 sm:pt-44">

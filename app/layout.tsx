@@ -15,6 +15,7 @@ import { Analytics } from "@vercel/analytics/react"
 
 import JsonLd from "@/components/json-ld"
 import { IMAGES } from "@/lib/cloudinary"
+import { SITE_URL } from "@/lib/site"
 
 const montserrat = Montserrat({
   subsets: ["latin"],
@@ -25,15 +26,18 @@ const montserrat = Montserrat({
 export const metadata: Metadata = {
   title: {
     default: "Kossof Salon Spa - Lincolnshire, IL",
-    template: "%s | Kossof Salon Spa"
+    template: "%s | Kossof Salon Spa",
   },
-  description: "Kossof Salon Spa in Lincolnshire, IL offers luxury hair, nail, and beauty services. Experience expert haircuts, styling, color, and spa treatments in a relaxing environment.",
-  keywords: ["salon Lincolnshire IL", "beauty spa", "haircuts", "hair color", "nail salon", "makeup services", "Kossof Salon", "luxury spa"],
-  metadataBase: new URL("https://kossofsalonspa.com"),
+  description:
+    "Kossof Salon Spa in Lincolnshire, IL offers luxury hair, nail, and beauty services. Experience expert haircuts, styling, color, and spa treatments in a relaxing environment.",
+  metadataBase: new URL(SITE_URL),
+  alternates: {
+    canonical: SITE_URL,
+  },
   openGraph: {
     title: "Kossof Salon Spa - Lincolnshire, IL",
     description: "Premier salon and spa in Lincolnshire offering expert hair, nail, and beauty services.",
-    url: "https://kossofsalonspa.com",
+    url: SITE_URL,
     siteName: "Kossof Salon Spa",
     images: [
       {

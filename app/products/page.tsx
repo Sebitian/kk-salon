@@ -1,15 +1,32 @@
 import type { Metadata } from "next"
 import Link from "next/link"
 import { cloudinaryVideo } from "@/lib/cloudinary"
+import JsonLdScript from "@/components/seo/json-ld-script"
+import { absoluteUrl, breadcrumbListJsonLd } from "@/lib/site"
 
 export const metadata: Metadata = {
-  title: "Shop - Kossof Salon Spa",
+  title: "Shop Salon & Spa Products",
   description: "Shop products from Salon Interactive and Farmhouse Fresh.",
+  alternates: {
+    canonical: absoluteUrl("/products"),
+  },
+  openGraph: {
+    title: "Shop Salon & Spa Products",
+    description: "Shop professional haircare, skincare, and beauty essentials from Kossof Salon Spa.",
+    url: absoluteUrl("/products"),
+    type: "website",
+  },
 }
+
+const breadcrumbs = breadcrumbListJsonLd([
+  { name: "Home", path: "/" },
+  { name: "Shop", path: "/products" },
+])
 
 export default function ProductsPage() {
   return (
     <section className="pt-40 sm:pt-44 pb-20 px-6 bg-white">
+      <JsonLdScript data={breadcrumbs} />
       <div className="container mx-auto max-w-4xl">
         <div className="text-center">
           <h1 className="text-4xl sm:text-5xl font-bold text-salon-brown tracking-widest uppercase">
