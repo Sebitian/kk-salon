@@ -8,6 +8,8 @@ import { LogOut, Radio, RefreshCw, Search } from "lucide-react"
 import { createSupabaseBrowserClient } from "@/lib/supabase/browser"
 import type { ChatMessageRow, ChatSessionRow } from "@/lib/supabase/types"
 
+const AUTO_REFRESH_MS = 5000
+
 function isAdminUser(user: User | null): boolean {
   if (!user) return false
   const role = user.app_metadata?.role
@@ -46,9 +48,7 @@ export default function AdminChatsDashboard() {
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [messages, setMessages] = useState<ChatMessageRow[]>([])
   const [search, setSearch] = useState("")
-  const [realtimeStatus, setRealtimeStatus] = useState<"connecting" | "live" | "offline">(
-    "connecting",
-  )
+  const [tabVisible, setTabVisible] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [firstUserQuestionBySession, setFirstUserQuestionBySession] = useState<
     Record<string, string>
@@ -57,6 +57,9 @@ export default function AdminChatsDashboard() {
   const messagesScrollRef = useRef<HTMLDivElement>(null)
   const messagesEndRef = useRef<HTMLDivElement>(null)
   const prevMessageCountRef = useRef(0)
+  const pollInFlightRef = useRef(false)
+  const selectedIdRef = useRef<string | null>(null)
+  selectedIdRef.current = selectedId
 
   const selectedSession = sessions.find((s) => s.id === selectedId) ?? null
 
@@ -82,42 +85,84 @@ export default function AdminChatsDashboard() {
         const content = (row.content as string)?.trim()
         if (!map[sid] && content) map[sid] = content
       }
-      setFirstUserQuestionBySession(map)
+      setFirstUserQuestionBySession((prev) => ({ ...prev, ...map }))
     },
     [supabase],
   )
 
-  const refreshSessions = useCallback(async () => {
-    const { data, error } = await supabase
-      .from("chat_sessions")
-      .select("*")
-      .order("last_message_at", { ascending: false, nullsFirst: false })
-      .limit(200)
-    if (error) {
-      setLoadError(error.message)
-      return
-    }
-    const rows = (data ?? []) as ChatSessionRow[]
-    setSessions(rows)
-    setLoadError(null)
-    void loadFirstUserQuestions(rows.map((s) => s.id))
-  }, [supabase, loadFirstUserQuestions])
+  const refreshSessions = useCallback(
+    async (options?: { silent?: boolean }) => {
+      const silent = options?.silent ?? false
+      if (!supabase) return false
+      const { data, error } = await supabase
+        .from("chat_sessions")
+        .select("*")
+        .order("last_message_at", { ascending: false, nullsFirst: false })
+        .limit(200)
+      if (error) {
+        if (silent) {
+          console.warn("[admin/chats] Session poll failed:", error.message)
+        } else {
+          setLoadError(error.message)
+        }
+        return false
+      }
+      const rows = (data ?? []) as ChatSessionRow[]
+      setSessions(rows)
+      if (!silent) setLoadError(null)
+      await loadFirstUserQuestions(rows.map((s) => s.id))
+      return true
+    },
+    [supabase, loadFirstUserQuestions],
+  )
 
   const loadMessages = useCallback(
-    async (sessionId: string) => {
+    async (sessionId: string, options?: { silent?: boolean }) => {
+      const silent = options?.silent ?? false
+      if (!supabase) return
       const { data, error } = await supabase
         .from("chat_messages")
         .select("*")
         .eq("session_id", sessionId)
         .order("created_at", { ascending: true })
       if (error) {
-        setLoadError(error.message)
+        if (silent) {
+          console.warn("[admin/chats] Message poll failed:", error.message)
+        } else {
+          setLoadError(error.message)
+        }
         return
       }
-      setMessages((data ?? []) as ChatMessageRow[])
+      const incoming = (data ?? []) as ChatMessageRow[]
+      setMessages((prev) => {
+        if (
+          prev.length === incoming.length &&
+          prev.every((m, i) => m.id === incoming[i]?.id)
+        ) {
+          return prev
+        }
+        return incoming
+      })
     },
     [supabase],
   )
+
+  const runAutoRefresh = useCallback(async () => {
+    if (pollInFlightRef.current) return
+    if (typeof document !== "undefined" && document.visibilityState !== "visible") return
+    if (!supabase || !user || !isAdminUser(user)) return
+
+    pollInFlightRef.current = true
+    try {
+      await refreshSessions({ silent: true })
+      const sessionId = selectedIdRef.current
+      if (sessionId) {
+        await loadMessages(sessionId, { silent: true })
+      }
+    } finally {
+      pollInFlightRef.current = false
+    }
+  }, [supabase, user, refreshSessions, loadMessages])
 
   useEffect(() => {
     try {
@@ -156,60 +201,23 @@ export default function AdminChatsDashboard() {
   useEffect(() => {
     if (!user || !isAdminUser(user)) return
 
-    const channel = supabase
-      .channel("admin-chat-dashboard")
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "chat_sessions" },
-        (payload) => {
-          const row = payload.new as ChatSessionRow
-          if (payload.eventType === "DELETE") {
-            const oldRow = payload.old as { id?: string }
-            if (oldRow.id) {
-              setSessions((prev) => prev.filter((s) => s.id !== oldRow.id))
-            }
-            return
-          }
-          if (!row?.id) return
-          setSessions((prev) => {
-            const rest = prev.filter((s) => s.id !== row.id)
-            return [row, ...rest].sort((a, b) => {
-              const at = a.last_message_at ?? a.started_at
-              const bt = b.last_message_at ?? b.started_at
-              return bt.localeCompare(at)
-            })
-          })
-        },
-      )
-      .on(
-        "postgres_changes",
-        { event: "INSERT", schema: "public", table: "chat_messages" },
-        (payload) => {
-          const row = payload.new as ChatMessageRow
-          if (!row?.session_id) return
-          if (row.role === "user" && row.content?.trim()) {
-            setFirstUserQuestionBySession((prev) => {
-              if (prev[row.session_id]) return prev
-              return { ...prev, [row.session_id]: row.content.trim() }
-            })
-          }
-          if (row.session_id === selectedId) {
-            setMessages((prev) =>
-              prev.some((m) => m.id === row.id) ? prev : [...prev, row],
-            )
-          }
-        },
-      )
-      .subscribe((status) => {
-        if (status === "SUBSCRIBED") setRealtimeStatus("live")
-        else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") setRealtimeStatus("offline")
-        else setRealtimeStatus("connecting")
-      })
+    const onVisibilityChange = () => {
+      const visible = document.visibilityState === "visible"
+      setTabVisible(visible)
+      if (visible) void runAutoRefresh()
+    }
+
+    setTabVisible(document.visibilityState === "visible")
+    document.addEventListener("visibilitychange", onVisibilityChange)
+    const interval = window.setInterval(() => {
+      void runAutoRefresh()
+    }, AUTO_REFRESH_MS)
 
     return () => {
-      void supabase.removeChannel(channel)
+      window.clearInterval(interval)
+      document.removeEventListener("visibilitychange", onVisibilityChange)
     }
-  }, [user, supabase, selectedId])
+  }, [user, runAutoRefresh])
 
   useEffect(() => {
     if (!selectedId) return
@@ -241,11 +249,14 @@ export default function AdminChatsDashboard() {
   }, [sessions, search, firstUserQuestionBySession])
 
   const handleRefresh = async () => {
+    if (pollInFlightRef.current) return
+    pollInFlightRef.current = true
     setRefreshing(true)
     try {
       await refreshSessions()
       if (selectedId) await loadMessages(selectedId)
     } finally {
+      pollInFlightRef.current = false
       setRefreshing(false)
     }
   }
@@ -258,10 +269,12 @@ export default function AdminChatsDashboard() {
   }
 
   const handleSignOut = async () => {
+    pollInFlightRef.current = false
     await supabase.auth.signOut()
     setSelectedId(null)
     setSessions([])
     setMessages([])
+    setFirstUserQuestionBySession({})
   }
 
   if (!authReady) {
@@ -354,18 +367,12 @@ export default function AdminChatsDashboard() {
           <div className="mt-0.5 flex items-center gap-1.5 text-xs text-salon-brown/55">
             <Radio
               className={`h-3.5 w-3.5 ${
-                realtimeStatus === "live"
-                  ? "text-emerald-600"
-                  : realtimeStatus === "connecting"
-                    ? "text-amber-500"
-                    : "text-red-500"
+                tabVisible ? "text-emerald-600" : "text-salon-brown/35"
               }`}
             />
-            {realtimeStatus === "live"
-              ? "Live"
-              : realtimeStatus === "connecting"
-                ? "Connecting…"
-                : "Offline"}
+            {tabVisible
+              ? `Auto-refresh · ${AUTO_REFRESH_MS / 1000}s`
+              : "Auto-refresh paused (tab hidden)"}
           </div>
         </div>
         <div className="flex items-center gap-2">
