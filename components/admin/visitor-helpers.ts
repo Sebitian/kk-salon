@@ -1,7 +1,11 @@
 import { visitorLabelFromId } from "@/lib/supabase/visitor-label"
 import type { ChatSessionRow, VisitorRow } from "@/lib/supabase/types"
+import {
+  parseVisitorProfileMetadata,
+  visitorNeedsCallback,
+} from "@/lib/chatbot/visitor-profile-types"
 
-export type PersonFilter = "all" | "known" | "anonymous"
+export type PersonFilter = "all" | "known" | "anonymous" | "needs_callback"
 
 export type VisitorGroup = {
   visitorId: string
@@ -110,6 +114,10 @@ export function buildVisitorGroups(input: {
 
 export function matchesPersonFilter(visitor: VisitorRow, filter: PersonFilter): boolean {
   if (filter === "all") return true
+  const meta = parseVisitorProfileMetadata(
+    (visitor.metadata as Record<string, unknown> | null) ?? null,
+  )
+  if (filter === "needs_callback") return visitorNeedsCallback(meta)
   const known = isKnownVisitor(visitor)
   return filter === "known" ? known : !known
 }

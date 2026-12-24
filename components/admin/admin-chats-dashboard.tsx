@@ -20,6 +20,12 @@ import {
   type PersonFilter,
   visitorDisplayTitle,
 } from "@/components/admin/visitor-helpers"
+import VisitorProfileDrawer from "@/components/admin/visitor-profile-drawer"
+import VisitorProfilePanel from "@/components/admin/visitor-profile-panel"
+import {
+  parseVisitorProfileMetadata,
+  visitorNeedsCallback,
+} from "@/lib/chatbot/visitor-profile-types"
 import { visitorLabelFromId } from "@/lib/supabase/visitor-label"
 
 const AUTO_REFRESH_MS = 5000
@@ -157,6 +163,11 @@ export default function AdminChatsDashboard() {
   const [editDraft, setEditDraft] = useState<EditDraft | null>(null)
   const [savingVisitor, setSavingVisitor] = useState(false)
   const [saveVisitorError, setSaveVisitorError] = useState<string | null>(null)
+  const [profileDrawerOpen, setProfileDrawerOpen] = useState(false)
+
+  useEffect(() => {
+    setProfileDrawerOpen(false)
+  }, [selectedVisitorId])
 
   const messagesScrollRef = useRef<HTMLDivElement>(null)
   const messagesEndRef = useRef<HTMLDivElement>(null)
@@ -582,18 +593,25 @@ export default function AdminChatsDashboard() {
               People
             </p>
             <div className="mt-2 flex flex-wrap gap-1.5">
-              {(["all", "known", "anonymous"] as const).map((key) => (
+              {(
+                [
+                  ["all", "All"],
+                  ["known", "Known"],
+                  ["anonymous", "Anonymous"],
+                  ["needs_callback", "Needs callback"],
+                ] as const
+              ).map(([key, label]) => (
                 <button
                   key={key}
                   type="button"
                   onClick={() => setPersonFilter(key)}
-                  className={`rounded-full px-3 py-1 text-xs font-medium capitalize ${
+                  className={`rounded-full px-3 py-1 text-xs font-medium ${
                     personFilter === key
                       ? "bg-salon-raspberry text-white"
                       : "bg-[#faf8f5] text-salon-brown/70 hover:bg-salon-taupe/30"
                   }`}
                 >
-                  {key}
+                  {label}
                 </button>
               ))}
             </div>
@@ -616,6 +634,11 @@ export default function AdminChatsDashboard() {
               <ul>
                 {filteredGroups.map((group) => {
                   const known = isKnownVisitor(group.visitor)
+                  const needsCallback = visitorNeedsCallback(
+                    parseVisitorProfileMetadata(
+                      (group.visitor.metadata as Record<string, unknown> | null) ?? null,
+                    ),
+                  )
                   const title = visitorDisplayTitle(group.visitor)
                   const headline = truncatePreview(group.latestQuestion)
                   return (
@@ -645,6 +668,14 @@ export default function AdminChatsDashboard() {
                           </span>
                           <span aria-hidden>·</span>
                           <span className="shrink-0">{formatWhen(group.latestActivityAt)}</span>
+                          {needsCallback && (
+                            <>
+                              <span aria-hidden>·</span>
+                              <span className="rounded-full bg-amber-50 px-2 py-0.5 font-medium text-amber-900">
+                                Callback
+                              </span>
+                            </>
+                          )}
                           {group.bookedAny && (
                             <>
                               <span aria-hidden>·</span>
@@ -686,11 +717,19 @@ export default function AdminChatsDashboard() {
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <h2 className="text-base font-semibold text-salon-brown">
-                        {isEditingVisitor
-                          ? "Identify visitor"
-                          : visitorDisplayTitle(profileVisitor)}
-                      </h2>
+                      {isEditingVisitor ? (
+                        <h2 className="text-base font-semibold text-salon-brown">
+                          Identify visitor
+                        </h2>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setProfileDrawerOpen(true)}
+                          className="text-left text-base font-semibold text-salon-brown underline decoration-[#f3b8d4]/80 decoration-2 underline-offset-2 hover:text-salon-raspberry"
+                        >
+                          {visitorDisplayTitle(profileVisitor)}
+                        </button>
+                      )}
                       <KnownBadge known={isKnownVisitor(profileVisitor)} />
                       <span className="text-xs text-salon-brown/50">
                         {selectedGroup.sessions.length} chat
@@ -707,14 +746,33 @@ export default function AdminChatsDashboard() {
                       </div>
                     )}
                   </div>
-                  <button
-                    type="button"
-                    onClick={isEditingVisitor ? cancelEditVisitor : openEditVisitor}
-                    className="shrink-0 rounded-full border border-black/10 px-3 py-1.5 text-xs font-medium text-salon-brown/80 hover:bg-white"
-                  >
-                    {isEditingVisitor ? "Cancel" : "Identify / Edit"}
-                  </button>
+                  <div className="flex shrink-0 flex-wrap items-center gap-2">
+                    {!isEditingVisitor && (
+                      <button
+                        type="button"
+                        onClick={() => setProfileDrawerOpen(true)}
+                        className="rounded-full border border-[#f3b8d4]/80 bg-white px-3 py-1.5 text-xs font-medium text-salon-raspberry hover:bg-[#fff5f9]"
+                      >
+                        View profile
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={isEditingVisitor ? cancelEditVisitor : openEditVisitor}
+                      className="rounded-full border border-black/10 px-3 py-1.5 text-xs font-medium text-salon-brown/80 hover:bg-white"
+                    >
+                      {isEditingVisitor ? "Cancel" : "Identify / Edit"}
+                    </button>
+                  </div>
                 </div>
+
+                {!isEditingVisitor && selectedVisitor && (
+                  <VisitorProfilePanel
+                    visitor={selectedVisitor}
+                    sessions={selectedGroup.sessions}
+                    bookedAny={selectedGroup.bookedAny}
+                  />
+                )}
 
                 {isEditingVisitor && editDraft && (
                   <div className="mt-3 grid gap-2 rounded-xl border border-[#f3b8d4]/60 bg-white p-3 md:grid-cols-2">
@@ -848,6 +906,25 @@ export default function AdminChatsDashboard() {
           )}
         </section>
       </div>
+
+      {selectedGroup && profileVisitor && (
+        <VisitorProfileDrawer
+          open={profileDrawerOpen}
+          visitor={profileVisitor}
+          sessions={selectedGroup.sessions}
+          bookedAny={selectedGroup.bookedAny}
+          firstBySession={firstUserQuestionBySession}
+          onClose={() => setProfileDrawerOpen(false)}
+          onEditProfile={() => {
+            setProfileDrawerOpen(false)
+            openEditVisitor()
+          }}
+          onSelectSession={(sessionId) => {
+            setProfileDrawerOpen(false)
+            setSessionViewId(sessionId)
+          }}
+        />
+      )}
     </div>
   )
 }

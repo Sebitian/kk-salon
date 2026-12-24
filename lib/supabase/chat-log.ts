@@ -1,4 +1,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js"
+import type { PostHogContextIds } from "@/lib/analytics/posthog-metadata"
+import { mergePosthogIntoMetadata } from "@/lib/analytics/posthog-metadata"
+import type { ChatPassiveContext } from "@/lib/chatbot/passive-context"
+import { mergeSessionMetadata } from "@/lib/chatbot/passive-context"
 import { getSupabaseAdmin, isSupabaseServerLoggingEnabled } from "./server-admin"
 import { upsertVisitorFromChat } from "./visitors-server"
 
@@ -9,15 +13,30 @@ async function ensureChatSession(
     visitorId: string
     pagePath: string
     userAgent: string | null
+    passiveContext?: ChatPassiveContext | null
+    posthog?: PostHogContextIds
   },
 ): Promise<string | null> {
   const { data: existing, error: selectError } = await supabase
     .from("chat_sessions")
-    .select("id")
+    .select("id, metadata")
     .eq("client_session_id", input.clientSessionId)
     .maybeSingle()
 
   if (selectError) throw selectError
+
+  const passive = input.passiveContext ?? null
+  const existingMeta = (existing?.metadata as Record<string, unknown> | null) ?? null
+  let sessionMetadata: Record<string, unknown> | undefined
+  if (passive || input.posthog) {
+    let merged = passive
+      ? mergeSessionMetadata(existingMeta, passive)
+      : { ...(existingMeta ?? {}) }
+    if (input.posthog) {
+      merged = mergePosthogIntoMetadata(merged, input.posthog)
+    }
+    sessionMetadata = merged
+  }
 
   if (existing?.id) {
     const { error: updateError } = await supabase
@@ -26,6 +45,7 @@ async function ensureChatSession(
         visitor_id: input.visitorId,
         page_path: input.pagePath,
         user_agent: input.userAgent,
+        ...(sessionMetadata ? { metadata: sessionMetadata } : {}),
       })
       .eq("id", existing.id)
     if (updateError) throw updateError
@@ -44,7 +64,11 @@ async function ensureChatSession(
       last_message_at: now,
       message_count: 0,
       clicked_book_now: false,
-      metadata: {},
+      metadata: (() => {
+        let merged = passive ? mergeSessionMetadata(null, passive) : {}
+        if (input.posthog) merged = mergePosthogIntoMetadata(merged, input.posthog)
+        return merged
+      })(),
     })
     .select("id")
     .single()
@@ -77,13 +101,20 @@ export async function logChatUserTurn(input: {
   pagePath: string
   userAgent: string | null
   userContent: string
+  passiveContext?: ChatPassiveContext | null
+  posthog?: PostHogContextIds
 }): Promise<string | null> {
   if (!isSupabaseServerLoggingEnabled()) return null
   const supabase = getSupabaseAdmin()
   if (!supabase) return null
 
   try {
-    await upsertVisitorFromChat(supabase, input.visitorId, input.userContent)
+    await upsertVisitorFromChat(supabase, {
+      visitorId: input.visitorId,
+      userContent: input.userContent,
+      passiveContext: input.passiveContext,
+      posthog: input.posthog,
+    })
     const sessionId = await ensureChatSession(supabase, input)
     if (!sessionId) return null
     await insertChatMessage(supabase, sessionId, "user", input.userContent, null, null)

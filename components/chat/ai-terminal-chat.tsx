@@ -13,6 +13,8 @@ import {
   getOrCreateVisitorId,
   resetClientSessionId,
 } from "@/lib/chatbot/client-session"
+import { buildChatPassiveContext } from "@/lib/chatbot/passive-context-client"
+import { maybeClientPostHogIdentify } from "@/lib/chatbot/posthog-client-identify"
 import {
   BOOKING_URL,
   CHAT_API_PATH,
@@ -87,19 +89,28 @@ export default function AiTerminalChat() {
     () =>
       new DefaultChatTransport({
         api: CHAT_API_PATH,
-        prepareSendMessagesRequest: ({ messages, body }) => ({
-          body: {
-            ...(body ?? {}),
-            messages,
-            clientSessionId: clientSessionIdRef.current,
-            visitorId: getOrCreateVisitorId(
-              typeof posthog?.get_distinct_id === "function"
-                ? posthog.get_distinct_id()
-                : null,
-            ),
-            pagePath: pathname,
-          },
-        }),
+        prepareSendMessagesRequest: ({ messages, body }) => {
+          const posthogDistinctId =
+            typeof posthog?.get_distinct_id === "function"
+              ? posthog.get_distinct_id()
+              : undefined
+          const posthogSessionId =
+            typeof posthog?.get_session_id === "function"
+              ? posthog.get_session_id()
+              : undefined
+          return {
+            body: {
+              ...(body ?? {}),
+              messages,
+              clientSessionId: clientSessionIdRef.current,
+              visitorId: getOrCreateVisitorId(posthogDistinctId ?? null),
+              posthogDistinctId,
+              posthogSessionId,
+              pagePath: pathname,
+              passiveContext: buildChatPassiveContext(pathname),
+            },
+          }
+        },
       }),
     [pathname, posthog],
   )
@@ -241,6 +252,13 @@ export default function AiTerminalChat() {
       topic_category: topic,
       funnel_stage: funnelStage,
     })
+
+    const visitorId = getOrCreateVisitorId(
+      typeof posthog?.get_distinct_id === "function"
+        ? posthog.get_distinct_id()
+        : null,
+    )
+    maybeClientPostHogIdentify(posthog, { visitorId, messageText: text })
 
     pendingSendRef.current = { startedAt: Date.now() }
     setInput("")

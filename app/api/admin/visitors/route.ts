@@ -8,6 +8,8 @@ import {
 import { visitorLabelFromId } from "@/lib/supabase/visitor-label"
 import { getSupabaseAdmin } from "@/lib/supabase/server-admin"
 import type { VisitorRow } from "@/lib/supabase/types"
+import { postHogIdentifyFromVisitorRecord } from "@/lib/analytics/posthog-server-identify"
+import { parseVisitorProfileMetadata } from "@/lib/chatbot/visitor-profile-types"
 
 export const dynamic = "force-dynamic"
 
@@ -55,9 +57,26 @@ export async function POST(request: Request) {
 
   const { data: existing } = await supabase
     .from("visitors")
-    .select("first_seen_at, label")
+    .select("first_seen_at, label, metadata")
     .eq("id", id)
     .maybeSingle()
+
+  const manualFields = new Set(
+    parseVisitorProfileMetadata(
+      (existing?.metadata as Record<string, unknown> | null) ?? null,
+    ).manual_fields ?? [],
+  )
+  for (const field of ["name", "email", "phone", "notes"] as const) {
+    const value = body[field]
+    if (value !== undefined && value !== null && String(value).trim()) {
+      manualFields.add(field)
+    }
+  }
+
+  const metadata = {
+  ...((existing?.metadata as Record<string, unknown> | null) ?? {}),
+    manual_fields: [...manualFields],
+  }
 
   const patch = {
     id,
@@ -68,6 +87,7 @@ export async function POST(request: Request) {
     email: body.email?.trim() || null,
     phone: body.phone?.trim() || null,
     notes: body.notes?.trim() || null,
+    metadata,
   }
 
   const { data, error } = await supabase
@@ -83,9 +103,15 @@ export async function POST(request: Request) {
     )
   }
 
-  const response = NextResponse.json(
-    { visitor: data as VisitorRow },
-    { headers: ADMIN_JSON_HEADERS },
-  )
+  const visitor = data as VisitorRow
+  postHogIdentifyFromVisitorRecord({
+    id: visitor.id,
+    name: visitor.name,
+    email: visitor.email,
+    phone: visitor.phone,
+    metadata: (visitor.metadata as Record<string, unknown> | null) ?? null,
+  })
+
+  const response = NextResponse.json({ visitor }, { headers: ADMIN_JSON_HEADERS })
   return withRefreshedAuthCookies(response, auth, request)
 }
