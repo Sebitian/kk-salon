@@ -1,8 +1,9 @@
 "use client"
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import Image from "next/image"
 import { usePathname } from "next/navigation"
-import KossofConciergeSparkle from "@/components/icons/kossof-concierge-sparkle"
+import { IMAGES } from "@/lib/cloudinary"
 import { Chat, useChat, type UIMessage } from "@ai-sdk/react"
 import { usePostHog } from "@posthog/react"
 import { DefaultChatTransport } from "ai/ui"
@@ -265,8 +266,14 @@ export default function AiTerminalChat() {
 
   const chatHeader = (
     <div className="flex shrink-0 items-center gap-3 border-b border-black/[0.06] bg-white px-4 py-3.5 sm:px-3.5 sm:py-3">
-      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-salon-raspberry/15 bg-gradient-to-b from-white to-[#fff7fa]">
-        <KossofConciergeSparkle className="h-[22px] w-[22px] text-salon-raspberry" />
+      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-black/[0.06] bg-white">
+        <Image
+          src={IMAGES.klogo}
+          alt=""
+          width={28}
+          height={28}
+          className="h-7 w-7 object-contain"
+        />
       </span>
       <div className="min-w-0 flex-1">
         <p className="truncate text-[15px] font-semibold text-salon-brown">Kossof Concierge</p>
@@ -357,7 +364,14 @@ export default function AiTerminalChat() {
           {open && !isMobile ? (
             <X className="h-6 w-6 text-salon-brown" strokeWidth={2.25} />
           ) : (
-            <KossofConciergeSparkle className="h-[26px] w-[26px] text-salon-raspberry" />
+            <Image
+              src={IMAGES.klogo}
+              alt=""
+              width={34}
+              height={34}
+              className="h-[34px] w-[34px] object-contain"
+              priority
+            />
           )}
         </button>
       )}
