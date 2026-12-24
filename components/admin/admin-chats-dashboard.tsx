@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import ReactMarkdown from "react-markdown"
 import remarkGfm from "remark-gfm"
 import type { SupabaseClient, User } from "@supabase/supabase-js"
-import { LogOut, Radio, Search } from "lucide-react"
+import { LogOut, Radio, RefreshCw, Search } from "lucide-react"
 import { createSupabaseBrowserClient } from "@/lib/supabase/browser"
 import type { ChatMessageRow, ChatSessionRow } from "@/lib/supabase/types"
 
@@ -12,6 +12,13 @@ function isAdminUser(user: User | null): boolean {
   if (!user) return false
   const role = user.app_metadata?.role
   return role === "admin"
+}
+
+function truncatePreview(text: string, maxLen = 140): string {
+  const normalized = text.replace(/\s+/g, " ").trim()
+  if (!normalized) return "No visitor question logged yet"
+  if (normalized.length <= maxLen) return normalized
+  return `${normalized.slice(0, maxLen - 1)}…`
 }
 
 function formatWhen(iso: string | null) {
@@ -43,9 +50,42 @@ export default function AdminChatsDashboard() {
     "connecting",
   )
   const [loadError, setLoadError] = useState<string | null>(null)
+  const [firstUserQuestionBySession, setFirstUserQuestionBySession] = useState<
+    Record<string, string>
+  >({})
+  const [refreshing, setRefreshing] = useState(false)
+  const messagesScrollRef = useRef<HTMLDivElement>(null)
   const messagesEndRef = useRef<HTMLDivElement>(null)
+  const prevMessageCountRef = useRef(0)
 
   const selectedSession = sessions.find((s) => s.id === selectedId) ?? null
+
+  const loadFirstUserQuestions = useCallback(
+    async (sessionIds: string[]) => {
+      if (!supabase || sessionIds.length === 0) {
+        setFirstUserQuestionBySession({})
+        return
+      }
+      const { data, error } = await supabase
+        .from("chat_messages")
+        .select("session_id, content, created_at")
+        .eq("role", "user")
+        .in("session_id", sessionIds)
+        .order("created_at", { ascending: true })
+      if (error) {
+        console.warn("[admin/chats] Failed to load first user questions:", error.message)
+        return
+      }
+      const map: Record<string, string> = {}
+      for (const row of data ?? []) {
+        const sid = row.session_id as string
+        const content = (row.content as string)?.trim()
+        if (!map[sid] && content) map[sid] = content
+      }
+      setFirstUserQuestionBySession(map)
+    },
+    [supabase],
+  )
 
   const refreshSessions = useCallback(async () => {
     const { data, error } = await supabase
@@ -57,9 +97,11 @@ export default function AdminChatsDashboard() {
       setLoadError(error.message)
       return
     }
-    setSessions((data ?? []) as ChatSessionRow[])
+    const rows = (data ?? []) as ChatSessionRow[]
+    setSessions(rows)
     setLoadError(null)
-  }, [supabase])
+    void loadFirstUserQuestions(rows.map((s) => s.id))
+  }, [supabase, loadFirstUserQuestions])
 
   const loadMessages = useCallback(
     async (sessionId: string) => {
@@ -145,6 +187,12 @@ export default function AdminChatsDashboard() {
         (payload) => {
           const row = payload.new as ChatMessageRow
           if (!row?.session_id) return
+          if (row.role === "user" && row.content?.trim()) {
+            setFirstUserQuestionBySession((prev) => {
+              if (prev[row.session_id]) return prev
+              return { ...prev, [row.session_id]: row.content.trim() }
+            })
+          }
           if (row.session_id === selectedId) {
             setMessages((prev) =>
               prev.some((m) => m.id === row.id) ? prev : [...prev, row],
@@ -164,19 +212,43 @@ export default function AdminChatsDashboard() {
   }, [user, supabase, selectedId])
 
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" })
+    if (!selectedId) return
+    prevMessageCountRef.current = 0
+    messagesScrollRef.current?.scrollTo({ top: 0, behavior: "auto" })
+  }, [selectedId])
+
+  useEffect(() => {
+    const count = messages.length
+    const prev = prevMessageCountRef.current
+    prevMessageCountRef.current = count
+    if (count > prev && prev > 0) {
+      messagesEndRef.current?.scrollIntoView({ behavior: "smooth" })
+    }
   }, [messages])
 
   const filteredSessions = useMemo(() => {
     const q = search.trim().toLowerCase()
     if (!q) return sessions
-    return sessions.filter(
-      (s) =>
+    return sessions.filter((s) => {
+      const question = firstUserQuestionBySession[s.id]?.toLowerCase() ?? ""
+      return (
+        question.includes(q) ||
         s.page_path?.toLowerCase().includes(q) ||
         s.visitor_id?.toLowerCase().includes(q) ||
-        s.client_session_id.toLowerCase().includes(q),
-    )
-  }, [sessions, search])
+        s.client_session_id.toLowerCase().includes(q)
+      )
+    })
+  }, [sessions, search, firstUserQuestionBySession])
+
+  const handleRefresh = async () => {
+    setRefreshing(true)
+    try {
+      await refreshSessions()
+      if (selectedId) await loadMessages(selectedId)
+    } finally {
+      setRefreshing(false)
+    }
+  }
 
   const handleSignIn = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -273,155 +345,203 @@ export default function AdminChatsDashboard() {
   }
 
   return (
-    <div className="flex min-h-screen flex-col bg-[#faf8f5] font-sans text-salon-brown md:flex-row">
-      <aside
-        className={`flex w-full flex-col border-r border-black/[0.06] bg-white md:w-[min(100%,22rem)] md:shrink-0 ${
-          selectedId ? "hidden md:flex" : "flex"
-        }`}
-      >
-        <div className="flex items-center justify-between gap-2 border-b border-black/[0.06] px-4 py-4">
-          <div>
-            <h1 className="text-base font-semibold">Chat inbox</h1>
-            <div className="mt-1 flex items-center gap-1.5 text-xs text-salon-brown/55">
-              <Radio
-                className={`h-3.5 w-3.5 ${
-                  realtimeStatus === "live"
-                    ? "text-emerald-600"
-                    : realtimeStatus === "connecting"
-                      ? "text-amber-500"
-                      : "text-red-500"
-                }`}
-              />
-              {realtimeStatus === "live"
-                ? "Live"
-                : realtimeStatus === "connecting"
-                  ? "Connecting…"
-                  : "Offline"}
-            </div>
+    <div className="flex h-[100dvh] flex-col overflow-hidden bg-[#faf8f5] font-sans text-salon-brown">
+      <header className="z-10 flex shrink-0 items-center justify-between gap-3 border-b border-black/[0.08] bg-white px-4 py-3 shadow-sm md:px-6">
+        <div>
+          <h1 className="text-lg font-semibold tracking-tight text-salon-brown">
+            Kossof Chat Inbox
+          </h1>
+          <div className="mt-0.5 flex items-center gap-1.5 text-xs text-salon-brown/55">
+            <Radio
+              className={`h-3.5 w-3.5 ${
+                realtimeStatus === "live"
+                  ? "text-emerald-600"
+                  : realtimeStatus === "connecting"
+                    ? "text-amber-500"
+                    : "text-red-500"
+              }`}
+            />
+            {realtimeStatus === "live"
+              ? "Live"
+              : realtimeStatus === "connecting"
+                ? "Connecting…"
+                : "Offline"}
           </div>
+        </div>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => void handleRefresh()}
+            disabled={refreshing}
+            className="flex items-center gap-1.5 rounded-full border border-black/10 px-3 py-1.5 text-xs font-medium text-salon-brown/80 hover:bg-salon-taupe/25 disabled:opacity-60"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`} />
+            Refresh
+          </button>
           <button
             type="button"
             onClick={handleSignOut}
-            className="flex items-center gap-1 rounded-full border border-black/10 px-3 py-1.5 text-xs font-medium text-salon-brown/70 hover:bg-salon-taupe/30"
+            className="flex items-center gap-1.5 rounded-full border border-black/10 px-3 py-1.5 text-xs font-medium text-salon-brown/80 hover:bg-salon-taupe/25"
           >
             <LogOut className="h-3.5 w-3.5" />
             Sign out
           </button>
         </div>
-        <div className="border-b border-black/[0.06] px-3 py-2">
-          <div className="flex items-center gap-2 rounded-full border border-black/[0.08] bg-[#faf8f5] px-3 py-2">
-            <Search className="h-4 w-4 shrink-0 text-salon-brown/40" />
-            <input
-              type="search"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search path or visitor…"
-              className="w-full bg-transparent text-sm outline-none placeholder:text-salon-brown/40"
-            />
-          </div>
-        </div>
-        <div className="min-h-0 flex-1 overflow-y-auto">
-          {loadError && <p className="p-3 text-xs text-red-600">{loadError}</p>}
-          {filteredSessions.length === 0 ? (
-            <p className="p-4 text-sm text-salon-brown/50">No conversations yet.</p>
-          ) : (
-            <ul>
-              {filteredSessions.map((session) => (
-                <li key={session.id}>
-                  <button
-                    type="button"
-                    onClick={() => setSelectedId(session.id)}
-                    className={`w-full border-b border-black/[0.04] px-4 py-3 text-left transition-colors hover:bg-[#fff5f9] ${
-                      selectedId === session.id ? "bg-[#fdeef6]/80" : ""
-                    }`}
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <span className="truncate text-sm font-medium">
-                        {session.page_path || "/"}
-                      </span>
-                      <span className="shrink-0 text-[11px] text-salon-brown/45">
-                        {formatWhen(session.last_message_at ?? session.started_at)}
-                      </span>
-                    </div>
-                    <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-salon-brown/55">
-                      <span>{session.message_count} msgs</span>
-                      {session.clicked_book_now && (
-                        <span className="rounded-full bg-salon-raspberry/10 px-2 py-0.5 font-medium text-salon-raspberry">
-                          Book Now
-                        </span>
-                      )}
-                    </div>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      </aside>
+      </header>
 
-      <main
-        className={`min-h-0 flex-1 flex-col bg-white ${
-          selectedId ? "flex" : "hidden md:flex"
-        }`}
-      >
-        {!selectedSession ? (
-          <div className="flex flex-1 items-center justify-center p-8 text-sm text-salon-brown/50">
-            Select a conversation to view messages.
+      <div className="flex min-h-0 flex-1 flex-col md:flex-row">
+        <aside
+          className={`flex min-h-0 w-full flex-col border-r border-black/[0.06] bg-white md:w-[min(100%,24rem)] md:shrink-0 ${
+            selectedId ? "hidden md:flex" : "flex"
+          }`}
+        >
+          <div className="border-b border-black/[0.06] px-3 py-2.5">
+            <p className="px-1 text-xs font-semibold uppercase tracking-wide text-salon-brown/45">
+              Conversations
+            </p>
+            <div className="mt-2 flex items-center gap-2 rounded-full border border-black/[0.08] bg-[#faf8f5] px-3 py-2">
+              <Search className="h-4 w-4 shrink-0 text-salon-brown/40" />
+              <input
+                type="search"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search questions, path, visitor…"
+                className="w-full bg-transparent text-sm outline-none placeholder:text-salon-brown/40"
+              />
+            </div>
           </div>
-        ) : (
-          <>
-            <div className="border-b border-black/[0.06] px-4 py-3 md:px-6">
-              <button
-                type="button"
-                className="mb-2 text-xs font-medium text-salon-raspberry md:hidden"
-                onClick={() => setSelectedId(null)}
-              >
-                ← Back to inbox
-              </button>
-              <h2 className="text-sm font-semibold">{selectedSession.page_path || "Unknown page"}</h2>
-              <p className="mt-1 text-xs text-salon-brown/55">
-                Started {formatWhen(selectedSession.started_at)}
-                {selectedSession.visitor_id
-                  ? ` · Visitor ${selectedSession.visitor_id.slice(0, 12)}…`
-                  : ""}
-              </p>
-            </div>
-            <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 md:px-6">
-              <div className="mx-auto flex max-w-2xl flex-col gap-3">
-                {messages.map((message) => (
-                  <div
-                    key={message.id}
-                    className={`flex ${message.role === "user" ? "justify-end" : "justify-start"}`}
-                  >
-                    <div
-                      className={
-                        message.role === "user"
-                          ? "max-w-[90%] rounded-2xl rounded-br-md bg-[#fdeef6] px-4 py-2.5 text-sm leading-relaxed"
-                          : "max-w-[92%] rounded-2xl rounded-bl-md border border-black/[0.05] bg-[#faf8f5] px-4 py-2.5 text-sm leading-relaxed"
-                      }
-                    >
-                      {message.role === "user" ? (
-                        message.content
-                      ) : (
-                        <div className="prose prose-sm max-w-none text-salon-brown prose-p:my-1 prose-a:text-salon-raspberry">
-                          <ReactMarkdown remarkPlugins={[remarkGfm]}>{message.content}</ReactMarkdown>
-                        </div>
-                      )}
-                      {message.role === "assistant" && (message.model || message.latency_ms) && (
-                        <p className="mt-2 border-t border-black/[0.06] pt-2 text-[10px] uppercase tracking-wide text-salon-brown/45">
-                          {message.model}
-                          {message.latency_ms != null ? ` · ${message.latency_ms}ms` : ""}
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+            {loadError && <p className="p-3 text-xs text-red-600">{loadError}</p>}
+            {filteredSessions.length === 0 ? (
+              <p className="p-4 text-sm text-salon-brown/50">No conversations yet.</p>
+            ) : (
+              <ul>
+                {filteredSessions.map((session) => {
+                  const headline = truncatePreview(firstUserQuestionBySession[session.id] ?? "")
+                  return (
+                    <li key={session.id}>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedId(session.id)}
+                        className={`w-full border-b border-black/[0.04] px-4 py-3.5 text-left transition-colors hover:bg-[#fff5f9] ${
+                          selectedId === session.id ? "bg-[#fdeef6]/80" : ""
+                        }`}
+                      >
+                        <p className="line-clamp-2 text-sm font-semibold leading-snug text-salon-brown">
+                          {headline}
                         </p>
-                      )}
-                    </div>
-                  </div>
-                ))}
-                <div ref={messagesEndRef} />
-              </div>
+                        <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-salon-brown/50">
+                          <span className="truncate">{session.page_path || "/"}</span>
+                          <span aria-hidden>·</span>
+                          <span className="shrink-0">
+                            {formatWhen(session.last_message_at ?? session.started_at)}
+                          </span>
+                          <span aria-hidden>·</span>
+                          <span>{session.message_count} msgs</span>
+                          {session.clicked_book_now && (
+                            <span className="rounded-full bg-salon-raspberry/10 px-2 py-0.5 font-medium text-salon-raspberry">
+                              Book Now
+                            </span>
+                          )}
+                        </div>
+                      </button>
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
+          </div>
+        </aside>
+
+        <section
+          className={`min-h-0 flex-1 flex-col bg-white ${
+            selectedId ? "flex" : "hidden md:flex"
+          }`}
+        >
+          {!selectedSession ? (
+            <div className="flex flex-1 items-center justify-center p-8 text-sm text-salon-brown/50">
+              Select a conversation to read visitor questions and replies.
             </div>
-          </>
-        )}
-      </main>
+          ) : (
+            <>
+              <div className="shrink-0 border-b border-black/[0.06] px-4 py-3 md:px-6">
+                <button
+                  type="button"
+                  className="mb-2 text-xs font-medium text-salon-raspberry md:hidden"
+                  onClick={() => setSelectedId(null)}
+                >
+                  ← Back to inbox
+                </button>
+                <p className="line-clamp-2 text-sm font-semibold text-salon-brown">
+                  {truncatePreview(
+                    firstUserQuestionBySession[selectedSession.id] ?? "",
+                    200,
+                  )}
+                </p>
+                <p className="mt-1 text-xs text-salon-brown/55">
+                  {selectedSession.page_path || "/"} · Started{" "}
+                  {formatWhen(selectedSession.started_at)}
+                  {selectedSession.visitor_id
+                    ? ` · Visitor ${selectedSession.visitor_id.slice(0, 12)}…`
+                    : ""}
+                </p>
+              </div>
+              <div
+                ref={messagesScrollRef}
+                className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 md:px-6"
+              >
+                <div className="mx-auto flex max-w-2xl flex-col gap-5 pb-4">
+                  {messages.map((message) => {
+                    const isUser = message.role === "user"
+                    const body = message.content?.trim() || "(empty message)"
+                    return (
+                      <div
+                        key={message.id}
+                        className={`flex flex-col gap-1.5 ${isUser ? "items-end" : "items-start"}`}
+                      >
+                        <div
+                          className={`flex w-full max-w-[92%] items-baseline gap-2 ${
+                            isUser ? "justify-end" : "justify-start"
+                          }`}
+                        >
+                          <span className="text-[11px] font-bold uppercase tracking-wide text-salon-brown/65">
+                            {isUser ? "Visitor" : "Concierge"}
+                          </span>
+                          <span className="text-[10px] text-salon-brown/45">
+                            {formatWhen(message.created_at)}
+                          </span>
+                        </div>
+                        <div
+                          className={
+                            isUser
+                              ? "w-full max-w-[92%] rounded-2xl rounded-br-md border-2 border-[#f3b8d4] bg-[#fdeef6] px-4 py-3 text-sm font-medium leading-relaxed text-salon-brown shadow-sm"
+                              : "w-full max-w-[92%] rounded-2xl rounded-bl-md border border-black/[0.06] bg-[#faf8f5] px-4 py-3 text-sm leading-relaxed text-salon-brown/90"
+                          }
+                        >
+                          {isUser ? (
+                            <p className="whitespace-pre-wrap break-words">{body}</p>
+                          ) : (
+                            <div className="prose prose-sm max-w-none text-salon-brown prose-p:my-1 prose-a:text-salon-raspberry">
+                              <ReactMarkdown remarkPlugins={[remarkGfm]}>{body}</ReactMarkdown>
+                            </div>
+                          )}
+                          {!isUser && (message.model || message.latency_ms != null) && (
+                            <p className="mt-2 border-t border-black/[0.06] pt-2 text-[10px] uppercase tracking-wide text-salon-brown/45">
+                              {message.model}
+                              {message.latency_ms != null ? ` · ${message.latency_ms}ms` : ""}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                    )
+                  })}
+                  <div ref={messagesEndRef} />
+                </div>
+              </div>
+            </>
+          )}
+        </section>
+      </div>
     </div>
   )
 }

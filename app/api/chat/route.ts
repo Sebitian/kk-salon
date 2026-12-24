@@ -11,6 +11,7 @@ import {
   MAX_MESSAGE_LENGTH,
   MAX_TURNS_PER_SESSION,
 } from "@/lib/chatbot/constants"
+import { getLatestUserText } from "@/lib/chatbot/ui-message-text"
 import { isValidClientSessionId, logChatAssistantTurn, logChatUserTurn } from "@/lib/supabase/chat-log"
 import { checkRateLimit } from "@/lib/chatbot/rate-limit"
 
@@ -27,18 +28,6 @@ function getClientIp(request: Request): string {
   const forwarded = request.headers.get("x-forwarded-for")
   if (forwarded) return forwarded.split(",")[0]?.trim() || "unknown"
   return request.headers.get("x-real-ip") || "unknown"
-}
-
-function getLatestUserText(messages: UIMessage[]): string {
-  for (let i = messages.length - 1; i >= 0; i--) {
-    const message = messages[i]
-    if (message.role !== "user") continue
-    return message.parts
-      .filter((p): p is { type: "text"; text: string } => p.type === "text")
-      .map((p) => p.text)
-      .join("")
-  }
-  return ""
 }
 
 export async function POST(request: Request) {
