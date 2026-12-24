@@ -9,6 +9,11 @@ import { usePostHog } from "@posthog/react"
 import { DefaultChatTransport } from "ai/ui"
 import { MessageSquarePlus, Send, X } from "lucide-react"
 import {
+  getOrCreateClientSessionId,
+  getOrCreateVisitorId,
+  resetClientSessionId,
+} from "@/lib/chatbot/client-session"
+import {
   BOOKING_URL,
   CHAT_API_PATH,
   CHAT_SESSION_STORAGE_KEY,
@@ -72,12 +77,32 @@ export default function AiTerminalChat() {
   const pendingSendRef = useRef<{ startedAt: number } | null>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
   const openedOnceRef = useRef(false)
+  const clientSessionIdRef = useRef(getOrCreateClientSessionId())
 
   const mobileShellActive = open && isMobile
   const viewportBox = useVisualViewportBox(mobileShellActive)
   useBodyScrollLock(mobileShellActive)
 
-  const transport = useMemo(() => new DefaultChatTransport({ api: CHAT_API_PATH }), [])
+  const transport = useMemo(
+    () =>
+      new DefaultChatTransport({
+        api: CHAT_API_PATH,
+        prepareSendMessagesRequest: ({ messages, body }) => ({
+          body: {
+            ...(body ?? {}),
+            messages,
+            clientSessionId: clientSessionIdRef.current,
+            visitorId: getOrCreateVisitorId(
+              typeof posthog?.get_distinct_id === "function"
+                ? posthog.get_distinct_id()
+                : null,
+            ),
+            pagePath: pathname,
+          },
+        }),
+      }),
+    [pathname, posthog],
+  )
 
   const [chat] = useState(() => {
     const stored = loadStoredMessages()
@@ -163,6 +188,7 @@ export default function AiTerminalChat() {
       // ignore
     }
 
+    clientSessionIdRef.current = resetClientSessionId()
     setMessages([createWelcomeMessage()])
 
     posthog?.capture("chat_new_session", {
@@ -183,6 +209,14 @@ export default function AiTerminalChat() {
     ({ href, label, isBooking }: { href: string; label: string; isBooking: boolean }) => {
       if (isBooking || isBookingUrl(href)) {
         posthog?.capture("chat_book_now_clicked", { target_url: href, label, pathname })
+        void fetch("/api/chat/event", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            clientSessionId: clientSessionIdRef.current,
+            event: "book_now_clicked",
+          }),
+        })
       } else {
         posthog?.capture("chat_link_clicked", { target_url: href, label, pathname })
       }

@@ -11,9 +11,17 @@ import {
   MAX_MESSAGE_LENGTH,
   MAX_TURNS_PER_SESSION,
 } from "@/lib/chatbot/constants"
+import { isValidClientSessionId, logChatAssistantTurn, logChatUserTurn } from "@/lib/supabase/chat-log"
 import { checkRateLimit } from "@/lib/chatbot/rate-limit"
 
 export const maxDuration = 30
+
+type ChatRequestBody = {
+  messages?: UIMessage[]
+  clientSessionId?: string
+  visitorId?: string
+  pagePath?: string
+}
 
 function getClientIp(request: Request): string {
   const forwarded = request.headers.get("x-forwarded-for")
@@ -51,7 +59,7 @@ export async function POST(request: Request) {
     )
   }
 
-  let body: { messages?: UIMessage[] }
+  let body: ChatRequestBody
   try {
     body = await request.json()
   } catch {
@@ -81,12 +89,38 @@ export async function POST(request: Request) {
   }
 
   const model = process.env.AI_GATEWAY_MODEL?.trim() || DEFAULT_AI_GATEWAY_MODEL
+  const requestStartedAt = Date.now()
+
+  const clientSessionId =
+    body.clientSessionId && isValidClientSessionId(body.clientSessionId)
+      ? body.clientSessionId
+      : null
+
+  let supabaseSessionId: string | null = null
+  if (clientSessionId) {
+    supabaseSessionId = await logChatUserTurn({
+      clientSessionId,
+      visitorId: (body.visitorId ?? "anonymous").slice(0, 256),
+      pagePath: (body.pagePath ?? "/").slice(0, 512),
+      userAgent: request.headers.get("user-agent"),
+      userContent: latest,
+    })
+  }
 
   try {
     const result = streamText({
       model,
       system: buildChatSystemPrompt(),
       messages: await convertToModelMessages(messages),
+      onEnd: async ({ text }) => {
+        if (!supabaseSessionId || !text?.trim()) return
+        await logChatAssistantTurn({
+          sessionId: supabaseSessionId,
+          content: text,
+          model,
+          latencyMs: Date.now() - requestStartedAt,
+        })
+      },
     })
 
     return createUIMessageStreamResponse({
