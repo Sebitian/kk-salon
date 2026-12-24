@@ -2,14 +2,9 @@ import type React from "react"
 import type { Metadata } from "next"
 import { Montserrat } from "next/font/google"
 import "./globals.css"
-import Header from "@/components/layout/header"
-import Footer from "@/components/layout/footer"
-import WhatsAppWidget from "@/components/widgets/whatsapp-widget"
-import AugustSpecialsWidgetLazy from "@/components/widgets/august-specials-widget-lazy"
-import PromotionsPopupLazy from "@/components/widgets/promotions-popup-lazy"
+import PublicSiteShell from "@/components/layout/public-site-shell"
 import GoogleAnalytics from "@/components/analytics/google-analytics"
 import PostHogProvider from "@/components/analytics/posthog-provider"
-import MangomintOverlay from "@/components/booking/mangomint-overlay"
 import { Analytics } from "@vercel/analytics/react"
 
 
@@ -82,13 +77,7 @@ export default function RootLayout({
           <JsonLd />
           <GoogleAnalytics />
           <Analytics />
-          <MangomintOverlay />
-          <Header />
-          <main>{children}</main>
-          <Footer />
-          <PromotionsPopupLazy />
-          <AugustSpecialsWidgetLazy />
-          {/* <WhatsAppWidget /> */}
+          <PublicSiteShell>{children}</PublicSiteShell>
         </PostHogProvider>
       </body>
     </html>

@@ -128,3 +128,13 @@ html {
 .hover-lift {
   @apply transition-all duration-300 hover:-translate-y-1 hover:shadow-lg;
 }
+
+/* Backup hide for Mangomint web chat launcher (booking FAB remains) */
+#MtWebChatLauncher,
+[data-testid="MtWebChatLauncher"],
+.mt-webchat-launcher,
+.mt-webchat-frame {
+  display: none !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
