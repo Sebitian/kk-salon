@@ -3,10 +3,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import ReactMarkdown from "react-markdown"
 import remarkGfm from "remark-gfm"
-import type { SupabaseClient, User } from "@supabase/supabase-js"
 import { LogOut, Radio, RefreshCw, Search } from "lucide-react"
-import { createSupabaseBrowserClient } from "@/lib/supabase/browser"
 import type { ChatMessageRow, ChatSessionRow, VisitorRow } from "@/lib/supabase/types"
+import {
+  AdminUnauthorizedError,
+  fetchAdminChatsBundle,
+  fetchAdminMe,
+  loginAdmin,
+  logoutAdmin,
+  upsertAdminVisitor,
+} from "@/components/admin/admin-api"
 import {
   buildVisitorGroups,
   isKnownVisitor,
@@ -25,12 +31,6 @@ type EditDraft = {
   email: string
   phone: string
   notes: string
-}
-
-function isAdminUser(user: User | null): boolean {
-  if (!user) return false
-  const role = user.app_metadata?.role
-  return role === "admin"
 }
 
 function truncatePreview(text: string, maxLen = 140): string {
@@ -77,6 +77,18 @@ function KnownBadge({ known }: { known: boolean }) {
   )
 }
 
+function computeMessageSessionIds(
+  sessions: ChatSessionRow[],
+  visitorId: string,
+  viewId: SessionViewId,
+): string[] {
+  const visitorSessions = sessions.filter(
+    (s) => (s.visitor_id?.trim() || "unknown") === visitorId,
+  )
+  if (viewId === "all") return visitorSessions.map((s) => s.id)
+  return visitorSessions.some((s) => s.id === viewId) ? [viewId] : []
+}
+
 function MessageBubble({ message }: { message: ChatMessageRow }) {
   const isUser = message.role === "user"
   const body = message.content?.trim() || "(empty message)"
@@ -119,9 +131,9 @@ function MessageBubble({ message }: { message: ChatMessageRow }) {
 }
 
 export default function AdminChatsDashboard() {
-  const [supabase, setSupabase] = useState<SupabaseClient | null>(null)
   const [authReady, setAuthReady] = useState(false)
-  const [user, setUser] = useState<User | null>(null)
+  const [authenticated, setAuthenticated] = useState(false)
+  const [adminEmail, setAdminEmail] = useState<string | null>(null)
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
   const [authError, setAuthError] = useState<string | null>(null)
@@ -154,7 +166,9 @@ export default function AdminChatsDashboard() {
   const sessionViewIdRef = useRef<SessionViewId>("all")
   const isEditingVisitorRef = useRef(false)
   const editingVisitorIdRef = useRef<string | null>(null)
+  const sessionsRef = useRef<ChatSessionRow[]>([])
 
+  sessionsRef.current = sessions
   selectedVisitorIdRef.current = selectedVisitorId
   sessionViewIdRef.current = sessionViewId
   isEditingVisitorRef.current = isEditingVisitor
@@ -176,58 +190,26 @@ export default function AdminChatsDashboard() {
 
   const selectedVisitor = selectedGroup?.visitor ?? null
 
-  const loadUserQuestionMaps = useCallback(
-    async (sessionIds: string[]) => {
-      if (!supabase || sessionIds.length === 0) return
-      const { data, error } = await supabase
-        .from("chat_messages")
-        .select("session_id, content, created_at")
-        .eq("role", "user")
-        .in("session_id", sessionIds)
-        .order("created_at", { ascending: true })
-      if (error) {
-        console.warn("[admin/chats] Failed to load user questions:", error.message)
-        return
-      }
-      const firstMap: Record<string, string> = {}
-      const latestMap: Record<string, string> = {}
-      for (const row of data ?? []) {
-        const sid = row.session_id as string
-        const content = (row.content as string)?.trim()
-        if (!content) continue
-        if (!firstMap[sid]) firstMap[sid] = content
-        latestMap[sid] = content
-      }
-      setFirstUserQuestionBySession((prev) => ({ ...prev, ...firstMap }))
-      setLatestUserQuestionBySession((prev) => ({ ...prev, ...latestMap }))
-    },
-    [supabase],
-  )
+  const handleUnauthorized = useCallback(() => {
+    setAuthenticated(false)
+    setAdminEmail(null)
+    setSelectedVisitorId(null)
+    setSessions([])
+    setMessages([])
+    setVisitorsById({})
+  }, [])
 
-  const loadVisitorsForSessions = useCallback(
-    async (sessionRows: ChatSessionRow[], silent: boolean) => {
-      if (!supabase) return
-      const ids = [
-        ...new Set(
-          sessionRows.map((s) => s.visitor_id?.trim()).filter((id): id is string => Boolean(id)),
-        ),
-      ]
-      if (ids.length === 0) return
-
-      const { data, error } = await supabase.from("visitors").select("*").in("id", ids)
-      if (error) {
-        if (silent) {
-          console.warn("[admin/chats] Visitor poll failed:", error.message)
-        } else {
-          setLoadError(error.message)
-        }
-        return
-      }
-
+  const applyChatsBundle = useCallback(
+    (
+      bundle: Awaited<ReturnType<typeof fetchAdminChatsBundle>>,
+      options?: { silent?: boolean; mergeMessages?: boolean },
+    ) => {
+      setSessions(bundle.sessions)
+      setFirstUserQuestionBySession((prev) => ({ ...prev, ...bundle.firstBySession }))
+      setLatestUserQuestionBySession((prev) => ({ ...prev, ...bundle.latestBySession }))
       setVisitorsById((prev) => {
         const next = { ...prev }
-        for (const row of data ?? []) {
-          const visitor = row as VisitorRow
+        for (const visitor of bundle.visitors) {
           if (
             isEditingVisitorRef.current &&
             visitor.id === editingVisitorIdRef.current
@@ -238,147 +220,109 @@ export default function AdminChatsDashboard() {
         }
         return next
       })
+      if (options?.mergeMessages && bundle.messages) {
+        const incoming = bundle.messages
+        setMessages((prev) => {
+          if (
+            prev.length === incoming.length &&
+            prev.every((m, i) => m.id === incoming[i]?.id)
+          ) {
+            return prev
+          }
+          return incoming
+        })
+      }
+      if (!options?.silent) setLoadError(null)
     },
-    [supabase],
+    [],
   )
 
-  const refreshSessions = useCallback(
-    async (options?: { silent?: boolean }): Promise<ChatSessionRow[] | false> => {
+  const loadAdminData = useCallback(
+    async (options?: {
+      silent?: boolean
+      messageSessionIds?: string[]
+      sessionsSnapshot?: ChatSessionRow[]
+    }): Promise<ChatSessionRow[] | false> => {
       const silent = options?.silent ?? false
-      if (!supabase) return false
-      const { data, error } = await supabase
-        .from("chat_sessions")
-        .select("*")
-        .order("last_message_at", { ascending: false, nullsFirst: false })
-        .limit(200)
-      if (error) {
-        if (silent) {
-          console.warn("[admin/chats] Session poll failed:", error.message)
-        } else {
-          setLoadError(error.message)
+      try {
+        let messageSessionIds = options?.messageSessionIds
+        const visitorId = selectedVisitorIdRef.current
+        if (visitorId && (!messageSessionIds || messageSessionIds.length === 0)) {
+          const source = options?.sessionsSnapshot ?? sessionsRef.current
+          messageSessionIds = computeMessageSessionIds(
+            source,
+            visitorId,
+            sessionViewIdRef.current,
+          )
         }
+
+        const bundle = await fetchAdminChatsBundle(
+          messageSessionIds && messageSessionIds.length > 0
+            ? messageSessionIds
+            : undefined,
+        )
+        applyChatsBundle(bundle, {
+          silent,
+          mergeMessages: Boolean(messageSessionIds && messageSessionIds.length > 0),
+        })
+        return bundle.sessions
+      } catch (error) {
+        if (error instanceof AdminUnauthorizedError) {
+          handleUnauthorized()
+          return false
+        }
+        const message = error instanceof Error ? error.message : "Load failed"
+        if (silent) console.warn("[admin/chats]", message)
+        else setLoadError(message)
         return false
       }
-      const rows = (data ?? []) as ChatSessionRow[]
-      setSessions(rows)
-      if (!silent) setLoadError(null)
-      await Promise.all([
-        loadUserQuestionMaps(rows.map((s) => s.id)),
-        loadVisitorsForSessions(rows, silent),
-      ])
-      return rows
     },
-    [supabase, loadUserQuestionMaps, loadVisitorsForSessions],
-  )
-
-  const loadMessagesForView = useCallback(
-    async (
-      visitorId: string,
-      viewId: SessionViewId,
-      options?: { silent?: boolean; sessionsSnapshot?: ChatSessionRow[] },
-    ) => {
-      const silent = options?.silent ?? false
-      if (!supabase) return
-
-      const sessionSource = options?.sessionsSnapshot ?? sessions
-      const visitorSessions = sessionSource.filter(
-        (s) => (s.visitor_id?.trim() || "unknown") === visitorId,
-      )
-      const sessionIds =
-        viewId === "all"
-          ? visitorSessions.map((s) => s.id)
-          : visitorSessions.some((s) => s.id === viewId)
-            ? [viewId]
-            : []
-
-      if (sessionIds.length === 0) {
-        setMessages([])
-        return
-      }
-
-      const { data, error } = await supabase
-        .from("chat_messages")
-        .select("*")
-        .in("session_id", sessionIds)
-        .order("created_at", { ascending: true })
-      if (error) {
-        if (silent) {
-          console.warn("[admin/chats] Message poll failed:", error.message)
-        } else {
-          setLoadError(error.message)
-        }
-        return
-      }
-      const incoming = (data ?? []) as ChatMessageRow[]
-      setMessages((prev) => {
-        if (
-          prev.length === incoming.length &&
-          prev.every((m, i) => m.id === incoming[i]?.id)
-        ) {
-          return prev
-        }
-        return incoming
-      })
-    },
-    [supabase, sessions],
+    [applyChatsBundle, handleUnauthorized],
   )
 
   const runAutoRefresh = useCallback(async () => {
     if (pollInFlightRef.current) return
     if (typeof document !== "undefined" && document.visibilityState !== "visible") return
-    if (!supabase || !user || !isAdminUser(user)) return
+    if (!authenticated) return
 
     pollInFlightRef.current = true
     try {
-      const rows = await refreshSessions({ silent: true })
-      const visitorId = selectedVisitorIdRef.current
-      if (visitorId && rows) {
-        await loadMessagesForView(visitorId, sessionViewIdRef.current, {
-          silent: true,
-          sessionsSnapshot: rows,
-        })
-      }
+      await loadAdminData({ silent: true })
     } finally {
       pollInFlightRef.current = false
     }
-  }, [supabase, user, refreshSessions, loadMessagesForView])
+  }, [authenticated, loadAdminData])
 
   useEffect(() => {
-    try {
-      setSupabase(createSupabaseBrowserClient())
-    } catch {
-      setSupabase(null)
-      setAuthReady(true)
-    }
-  }, [])
+    void fetchAdminMe()
+      .then((me) => {
+        setAuthenticated(me.authenticated)
+        setAdminEmail(me.email ?? null)
+      })
+      .catch(() => handleUnauthorized())
+      .finally(() => setAuthReady(true))
+  }, [handleUnauthorized])
 
   useEffect(() => {
-    if (!supabase) return
-    supabase.auth.getSession().then(({ data }) => {
-      setUser(data.session?.user ?? null)
-      setAuthReady(true)
-    })
-    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
-      setUser(session?.user ?? null)
-    })
-    return () => sub.subscription.unsubscribe()
-  }, [supabase])
+    if (!authenticated) return
+    void loadAdminData()
+  }, [authenticated, loadAdminData])
 
   useEffect(() => {
-    if (!user || !isAdminUser(user)) return
-    void refreshSessions()
-  }, [user, refreshSessions])
-
-  useEffect(() => {
-    if (!selectedVisitorId) {
+    if (!authenticated || !selectedVisitorId) {
       setMessages([])
       return
     }
-    void loadMessagesForView(selectedVisitorId, sessionViewId)
-  }, [selectedVisitorId, sessionViewId, loadMessagesForView])
+    const ids = computeMessageSessionIds(
+      sessionsRef.current,
+      selectedVisitorId,
+      sessionViewId,
+    )
+    void loadAdminData({ messageSessionIds: ids })
+  }, [selectedVisitorId, sessionViewId, authenticated, loadAdminData])
 
   useEffect(() => {
-    if (!user || !isAdminUser(user)) return
+    if (!authenticated) return
 
     const onVisibilityChange = () => {
       const visible = document.visibilityState === "visible"
@@ -396,7 +340,7 @@ export default function AdminChatsDashboard() {
       window.clearInterval(interval)
       document.removeEventListener("visibilitychange", onVisibilityChange)
     }
-  }, [user, runAutoRefresh])
+  }, [authenticated, runAutoRefresh])
 
   useEffect(() => {
     if (!selectedVisitorId) return
@@ -459,10 +403,10 @@ export default function AdminChatsDashboard() {
     pollInFlightRef.current = true
     setRefreshing(true)
     try {
-      const rows = await refreshSessions()
-      if (selectedVisitorId && rows) {
-        await loadMessagesForView(selectedVisitorId, sessionViewId, { sessionsSnapshot: rows })
-      }
+      const ids = selectedVisitorId
+        ? computeMessageSessionIds(sessionsRef.current, selectedVisitorId, sessionViewId)
+        : undefined
+      await loadAdminData({ messageSessionIds: ids })
     } finally {
       pollInFlightRef.current = false
       setRefreshing(false)
@@ -472,19 +416,25 @@ export default function AdminChatsDashboard() {
   const handleSignIn = async (e: React.FormEvent) => {
     e.preventDefault()
     setAuthError(null)
-    const { error } = await supabase.auth.signInWithPassword({ email, password })
-    if (error) setAuthError(error.message)
+    try {
+      const { email: signedInEmail } = await loginAdmin(email, password)
+      setAuthenticated(true)
+      setAdminEmail(signedInEmail)
+    } catch (error) {
+      setAuthError(error instanceof Error ? error.message : "Sign in failed.")
+    }
   }
 
   const handleSignOut = async () => {
     pollInFlightRef.current = false
     setIsEditingVisitor(false)
     setEditDraft(null)
-    await supabase.auth.signOut()
-    setSelectedVisitorId(null)
-    setSessions([])
-    setMessages([])
-    setVisitorsById({})
+    try {
+      await logoutAdmin()
+    } catch {
+      // ignore
+    }
+    handleUnauthorized()
     setFirstUserQuestionBySession({})
     setLatestUserQuestionBySession({})
   }
@@ -503,42 +453,30 @@ export default function AdminChatsDashboard() {
   }
 
   const saveVisitorProfile = async () => {
-    if (!supabase || !selectedVisitorId || !editDraft) return
+    if (!selectedVisitorId || !editDraft) return
     setSavingVisitor(true)
     setSaveVisitorError(null)
-    const patch = {
-      name: editDraft.name.trim() || null,
-      email: editDraft.email.trim() || null,
-      phone: editDraft.phone.trim() || null,
-      notes: editDraft.notes.trim() || null,
-    }
-    const now = new Date().toISOString()
-    const existing = selectedGroup?.visitor
-    const { data, error } = await supabase
-      .from("visitors")
-      .upsert(
-        {
-          id: selectedVisitorId,
-          label: existing?.label || visitorLabelFromId(selectedVisitorId),
-          first_seen_at: existing?.first_seen_at || now,
-          last_seen_at: now,
-          ...patch,
-        },
-        { onConflict: "id" },
-      )
-      .select("*")
-      .single()
-    setSavingVisitor(false)
-    if (error) {
-      setSaveVisitorError(error.message)
-      return
-    }
-    if (data) {
-      const row = data as VisitorRow
+    try {
+      const row = await upsertAdminVisitor({
+        id: selectedVisitorId,
+        label: selectedGroup?.visitor.label || visitorLabelFromId(selectedVisitorId),
+        name: editDraft.name.trim() || null,
+        email: editDraft.email.trim() || null,
+        phone: editDraft.phone.trim() || null,
+        notes: editDraft.notes.trim() || null,
+      })
       setVisitorsById((prev) => ({ ...prev, [row.id]: row }))
+      setIsEditingVisitor(false)
+      setEditDraft(null)
+    } catch (error) {
+      if (error instanceof AdminUnauthorizedError) {
+        handleUnauthorized()
+      } else {
+        setSaveVisitorError(error instanceof Error ? error.message : "Save failed")
+      }
+    } finally {
+      setSavingVisitor(false)
     }
-    setIsEditingVisitor(false)
-    setEditDraft(null)
   }
 
   if (!authReady) {
@@ -549,19 +487,7 @@ export default function AdminChatsDashboard() {
     )
   }
 
-  if (!supabase) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-[#faf8f5] px-4 text-center font-sans">
-        <p className="text-sm text-salon-brown/70">
-          Supabase is not configured for this environment. Add{" "}
-          <code className="text-xs">NEXT_PUBLIC_SUPABASE_URL</code> and{" "}
-          <code className="text-xs">NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY</code>.
-        </p>
-      </div>
-    )
-  }
-
-  if (!user) {
+  if (!authenticated) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#faf8f5] px-4 font-sans">
         <form
@@ -598,25 +524,6 @@ export default function AdminChatsDashboard() {
             Sign in
           </button>
         </form>
-      </div>
-    )
-  }
-
-  if (!isAdminUser(user)) {
-    return (
-      <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-[#faf8f5] px-4 font-sans text-center">
-        <p className="text-lg font-semibold text-salon-brown">Admin access required</p>
-        <p className="max-w-md text-sm text-salon-brown/60">
-          This inbox is limited to accounts with admin privileges. If you believe this is an error,
-          contact the site owner.
-        </p>
-        <button
-          type="button"
-          onClick={handleSignOut}
-          className="rounded-full border border-black/10 px-5 py-2 text-sm font-medium text-salon-brown"
-        >
-          Sign out
-        </button>
       </div>
     )
   }
