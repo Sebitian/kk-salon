@@ -2,6 +2,10 @@ import {
   extractEmailFromText,
   extractUsPhoneFromText,
 } from "@/lib/chatbot/extract-contact"
+import {
+  sanitizeSalonContactEmail,
+  sanitizeSalonContactPhone,
+} from "@/lib/chatbot/salon-contact-blocklist"
 import type { VisitorProfilerOutput } from "@/lib/chatbot/visitor-profile-types"
 import { parseVisitorProfileMetadata } from "@/lib/chatbot/visitor-profile-types"
 
@@ -67,15 +71,18 @@ export function mergeVisitorProfile(input: MergeVisitorProfileInput): MergeVisit
     : null
 
   const name = coalesceString(input.existing.name, input.extracted.name, manualFields, "name")
+  const extractedEmail = sanitizeSalonContactEmail(input.extracted.email)
+  const extractedPhone = sanitizeSalonContactPhone(input.extracted.phone)
+
   const email = coalesceString(
     input.existing.email,
-    input.extracted.email ?? regexEmail,
+    extractedEmail ?? regexEmail,
     manualFields,
     "email",
   )
   const phone = coalesceString(
     input.existing.phone,
-    input.extracted.phone ?? regexPhone,
+    extractedPhone ?? regexPhone,
     manualFields,
     "phone",
   )

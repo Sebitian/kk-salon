@@ -561,20 +561,20 @@ export default function AdminChatsDashboard() {
               : "Auto-refresh paused (tab hidden)"}
           </div>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-2">
           <button
             type="button"
             onClick={() => void handleRefresh()}
             disabled={refreshing}
-            className="flex items-center gap-1.5 rounded-full border border-black/10 px-3 py-1.5 text-xs font-medium text-salon-brown/80 hover:bg-salon-taupe/25 disabled:opacity-60"
+            className="flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-black/10 px-3 py-1.5 text-xs font-medium text-salon-brown/80 hover:bg-salon-taupe/25 disabled:opacity-60"
           >
-            <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`} />
+            <RefreshCw className={`h-3.5 w-3.5 shrink-0 ${refreshing ? "animate-spin" : ""}`} />
             Refresh
           </button>
           <button
             type="button"
             onClick={handleSignOut}
-            className="flex items-center gap-1.5 rounded-full border border-black/10 px-3 py-1.5 text-xs font-medium text-salon-brown/80 hover:bg-salon-taupe/25"
+            className="flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-black/10 px-3 py-1.5 text-xs font-medium text-salon-brown/80 hover:bg-salon-taupe/25"
           >
             <LogOut className="h-3.5 w-3.5" />
             Sign out
@@ -582,7 +582,7 @@ export default function AdminChatsDashboard() {
         </div>
       </header>
 
-      <div className="flex min-h-0 flex-1 flex-col md:flex-row">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col md:flex-row">
         <aside
           className={`flex min-h-0 w-full flex-col border-r border-black/[0.06] bg-white md:w-[min(100%,26rem)] md:shrink-0 ${
             selectedVisitorId ? "hidden md:flex" : "flex"
@@ -695,7 +695,7 @@ export default function AdminChatsDashboard() {
         </aside>
 
         <section
-          className={`min-h-0 flex-1 flex-col bg-white ${
+          className={`min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-white ${
             selectedVisitorId ? "flex" : "hidden md:flex"
           }`}
         >
@@ -705,7 +705,7 @@ export default function AdminChatsDashboard() {
             </div>
           ) : (
             <>
-              <div className="shrink-0 border-b border-black/[0.06] bg-[#fffafb] px-4 py-3 md:px-6">
+              <div className="min-w-0 max-w-full shrink-0 border-b border-black/[0.06] bg-[#fffafb] px-4 py-3 md:px-6">
                 <button
                   type="button"
                   className="mb-2 text-xs font-medium text-salon-raspberry md:hidden"
@@ -714,8 +714,8 @@ export default function AdminChatsDashboard() {
                   ← Back to people
                 </button>
 
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div className="min-w-0 flex-1">
+                <div className="flex min-w-0 max-w-full flex-wrap items-start justify-between gap-3">
+                  <div className="min-w-0 flex-1 basis-0">
                     <div className="flex flex-wrap items-center gap-2">
                       {isEditingVisitor ? (
                         <h2 className="text-base font-semibold text-salon-brown">
@@ -775,7 +775,7 @@ export default function AdminChatsDashboard() {
                 )}
 
                 {isEditingVisitor && editDraft && (
-                  <div className="mt-3 grid gap-2 rounded-xl border border-[#f3b8d4]/60 bg-white p-3 md:grid-cols-2">
+                  <div className="mt-3 grid min-w-0 max-w-full gap-2 rounded-xl border border-[#f3b8d4]/60 bg-white p-3 md:grid-cols-2">
                     <label className="text-xs font-medium text-salon-brown">
                       Name
                       <input
@@ -835,11 +835,12 @@ export default function AdminChatsDashboard() {
                 )}
 
                 {selectedGroup.sessions.length > 1 && (
-                  <div className="mt-3 flex gap-2 overflow-x-auto pb-1">
+                  <div className="relative mt-3 min-w-0 max-w-full">
+                    <div className="flex gap-2 overflow-x-auto pb-1 pr-6 [scrollbar-width:thin]">
                     <button
                       type="button"
                       onClick={() => setSessionViewId("all")}
-                      className={`shrink-0 rounded-full px-3 py-1 text-xs font-medium ${
+                      className={`shrink-0 whitespace-nowrap rounded-full px-3 py-1 text-xs font-medium ${
                         sessionViewId === "all"
                           ? "bg-salon-raspberry text-white"
                           : "bg-[#faf8f5] text-salon-brown/70"
@@ -852,7 +853,7 @@ export default function AdminChatsDashboard() {
                         key={session.id}
                         type="button"
                         onClick={() => setSessionViewId(session.id)}
-                        className={`shrink-0 rounded-full px-3 py-1 text-xs font-medium ${
+                        className={`shrink-0 whitespace-nowrap rounded-full px-3 py-1 text-xs font-medium ${
                           sessionViewId === session.id
                             ? "bg-salon-raspberry text-white"
                             : "bg-[#faf8f5] text-salon-brown/70"
@@ -861,6 +862,11 @@ export default function AdminChatsDashboard() {
                         {formatWhen(session.started_at)} · {session.page_path || "/"}
                       </button>
                     ))}
+                    </div>
+                    <div
+                      className="pointer-events-none absolute inset-y-0 right-0 w-10 bg-gradient-to-l from-[#fffafb] via-[#fffafb]/80 to-transparent"
+                      aria-hidden
+                    />
                   </div>
                 )}
               </div>

@@ -375,7 +375,7 @@ export default function AiTerminalChat() {
           type="text"
           value={input}
           onChange={(e) => setInput(e.target.value)}
-          placeholder="Ask about services, pricing, hours…"
+          placeholder="Ask about services, prices, hours..."
           className="min-w-0 flex-1 rounded-full border border-black/[0.08] bg-white px-4 py-2.5 text-base leading-normal text-salon-brown placeholder:text-salon-brown/40 focus:border-salon-raspberry/40 focus:outline-none focus:ring-2 focus:ring-salon-raspberry/15 disabled:opacity-50"
           autoComplete="off"
           maxLength={2000}

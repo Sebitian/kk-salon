@@ -27,11 +27,23 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   )
 }
 
-function FieldRow({ label, value }: { label: string; value: ReactNode }) {
+function FieldRow({
+  label,
+  value,
+  breakable = false,
+}: {
+  label: string
+  value: ReactNode
+  breakable?: boolean
+}) {
   return (
-    <div className="flex flex-col gap-0.5 text-sm">
+    <div className="min-w-0 flex flex-col gap-0.5 text-sm">
       <span className="text-[11px] font-medium text-salon-brown/45">{label}</span>
-      <span className="text-salon-brown">{value || "—"}</span>
+      <span
+        className={`text-salon-brown ${breakable ? "break-all [overflow-wrap:anywhere]" : ""}`}
+      >
+        {value || "—"}
+      </span>
     </div>
   )
 }
@@ -130,7 +142,7 @@ export default function VisitorProfileDrawer({
       onClick={onClose}
     />
     <aside
-      className="fixed inset-y-0 right-0 z-50 flex w-full max-w-md flex-col border-l border-black/[0.08] bg-white shadow-2xl"
+      className="fixed inset-y-0 right-0 z-50 flex w-full max-w-md min-w-0 flex-col border-l border-black/[0.08] bg-white shadow-2xl"
       role="dialog"
       aria-labelledby="visitor-profile-title"
     >
@@ -157,7 +169,7 @@ export default function VisitorProfileDrawer({
         </button>
       </header>
 
-      <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
+      <div className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto px-5 py-4">
         <div className="space-y-6">
           <Section title="Identity & contact">
             <IdentityBlock visitor={visitor} onEditProfile={onEditProfile} />
@@ -246,10 +258,10 @@ function IdentityBlock({
 
   return (
     <div className="space-y-3 rounded-xl border border-black/[0.06] p-3">
-      <div className="grid gap-3 sm:grid-cols-2">
-        <FieldRow label="Name" value={visitor.name} />
-        <FieldRow label="Email" value={visitor.email} />
-        <FieldRow label="Phone" value={visitor.phone} />
+      <div className="grid min-w-0 gap-3 sm:grid-cols-2">
+        <FieldRow label="Name" value={visitor.name} breakable />
+        <FieldRow label="Email" value={visitor.email} breakable />
+        <FieldRow label="Phone" value={visitor.phone} breakable />
         <FieldRow
           label="Preferred contact"
           value={
@@ -302,9 +314,9 @@ function AcquisitionBlock({
 }) {
   return (
     <div className="space-y-3 rounded-xl border border-black/[0.06] p-3 text-sm">
-      <div className="grid gap-3 sm:grid-cols-2">
-        <FieldRow label="Entry page" value={entryPage} />
-        <FieldRow label="Referrer" value={referrer} />
+      <div className="grid min-w-0 gap-3 sm:grid-cols-2">
+        <FieldRow label="Entry page" value={entryPage} breakable />
+        <FieldRow label="Referrer" value={referrer} breakable />
         <FieldRow label="UTM" value={utmLine || undefined} />
         <FieldRow label="Device" value={device} />
         <FieldRow label="First seen" value={formatWhen(firstSeen)} />
@@ -318,9 +330,8 @@ function AcquisitionBlock({
       {posthogDistinctId && (
         <FieldRow
           label="PostHog distinct id"
-          value={
-            <code className="break-all text-xs">{posthogDistinctId}</code>
-          }
+          value={<code className="text-xs">{posthogDistinctId}</code>}
+          breakable
         />
       )}
       {posthogUrl && (

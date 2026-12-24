@@ -25,6 +25,18 @@ function recentConversationText(messages: UIMessage[], maxTurns = 12): string {
   return lines.join("\n").slice(0, 8000)
 }
 
+/** Contact regex fallback must never see concierge copy (e.g. salon phone in replies). */
+export function userMessagesTextForContact(messages: UIMessage[], maxTurns = 12): string {
+  const parts: string[] = []
+  const tail = messages.slice(-maxTurns * 2)
+  for (const message of tail) {
+    if (message.role !== "user") continue
+    const text = redactCreditCardNumbers(getTextFromUIMessage(message)).trim()
+    if (text) parts.push(text)
+  }
+  return parts.join("\n").slice(0, 8000)
+}
+
 export async function runVisitorProfiler(input: {
   visitorId: string
   messages: UIMessage[]
@@ -90,7 +102,7 @@ ${transcript}`,
       metadata: (existing.metadata as Record<string, unknown> | null) ?? null,
     },
     extracted,
-    regexFallbackText: transcript,
+    regexFallbackText: userMessagesTextForContact(input.messages),
   })
 
   const { error: updateError } = await supabase
