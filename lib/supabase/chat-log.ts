@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js"
 import { getSupabaseAdmin, isSupabaseServerLoggingEnabled } from "./server-admin"
+import { upsertVisitorFromChat } from "./visitors-server"
 
 async function ensureChatSession(
   supabase: SupabaseClient,
@@ -82,6 +83,7 @@ export async function logChatUserTurn(input: {
   if (!supabase) return null
 
   try {
+    await upsertVisitorFromChat(supabase, input.visitorId, input.userContent)
     const sessionId = await ensureChatSession(supabase, input)
     if (!sessionId) return null
     await insertChatMessage(supabase, sessionId, "user", input.userContent, null, null)

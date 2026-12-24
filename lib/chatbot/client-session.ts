@@ -37,16 +37,18 @@ export function resetClientSessionId(): string {
   return id
 }
 
+/** Stable visitor id in `localStorage` (survives restarts); seeds from PostHog once if unset. */
 export function getOrCreateVisitorId(posthogDistinctId?: string | null): string {
-  if (posthogDistinctId) return posthogDistinctId
-  if (typeof window === "undefined") return "anonymous"
+  if (typeof window === "undefined") {
+    return posthogDistinctId?.trim() || "anonymous"
+  }
   try {
     const existing = localStorage.getItem(CHAT_VISITOR_ID_KEY)
     if (existing) return existing
-    const id = randomUuid()
+    const id = posthogDistinctId?.trim() || randomUuid()
     localStorage.setItem(CHAT_VISITOR_ID_KEY, id)
     return id
   } catch {
-    return randomUuid()
+    return posthogDistinctId?.trim() || randomUuid()
   }
 }

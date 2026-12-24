@@ -11,6 +11,18 @@ export type ChatSessionRow = {
   metadata: Record<string, unknown> | null
 }
 
+export type VisitorRow = {
+  id: string
+  label: string
+  name: string | null
+  email: string | null
+  phone: string | null
+  notes: string | null
+  first_seen_at: string
+  last_seen_at: string
+  metadata: Record<string, unknown> | null
+}
+
 export type ChatMessageRow = {
   id: string
   session_id: string
