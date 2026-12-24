@@ -1,8 +1,8 @@
 "use client"
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import Image from "next/image"
 import { usePathname } from "next/navigation"
+import KossofConciergeSparkle from "@/components/icons/kossof-concierge-sparkle"
 import { Chat, useChat, type UIMessage } from "@ai-sdk/react"
 import { usePostHog } from "@posthog/react"
 import { DefaultChatTransport } from "ai/ui"
@@ -228,13 +228,9 @@ export default function AiTerminalChat() {
 
   const chatHeader = (
     <div className="flex shrink-0 items-center gap-3 border-b border-black/[0.06] bg-white px-4 py-3.5 sm:px-3.5 sm:py-3">
-      <Image
-        src="/ai-sparkles-icon-dark.png"
-        alt=""
-        width={28}
-        height={28}
-        className="h-7 w-7 shrink-0 object-contain"
-      />
+      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-salon-raspberry/15 bg-gradient-to-b from-white to-[#fff7fa]">
+        <KossofConciergeSparkle className="h-[22px] w-[22px] text-salon-raspberry" />
+      </span>
       <div className="min-w-0 flex-1">
         <p className="truncate text-[15px] font-semibold text-salon-brown">Kossof Concierge</p>
         <p className="truncate text-xs font-normal text-salon-brown/55">Kossof Salon &amp; Spa</p>
@@ -300,7 +296,7 @@ export default function AiTerminalChat() {
         <button
           type="button"
           onClick={open ? handleClose : handleOpen}
-          className="fixed z-[70] flex h-14 w-14 items-center justify-center rounded-full bg-white shadow-[0_10px_32px_rgba(37,28,24,0.18)] transition-transform hover:scale-[1.03] focus:outline-none focus-visible:ring-2 focus-visible:ring-salon-raspberry focus-visible:ring-offset-2"
+          className="fixed z-[70] flex h-14 w-14 items-center justify-center rounded-full border border-salon-raspberry/[0.14] bg-gradient-to-b from-white to-[#fff8fb] shadow-[0_12px_36px_rgba(194,24,135,0.1),0_6px_18px_rgba(37,28,24,0.08)] transition-all hover:scale-[1.04] hover:border-salon-raspberry/30 hover:shadow-[0_14px_40px_rgba(194,24,135,0.14),0_8px_20px_rgba(37,28,24,0.1)] active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-salon-raspberry/50 focus-visible:ring-offset-2"
           style={{
             right: FLOATING_BOTTOM_OFFSET_PX,
             bottom: aiLauncherBottom,
@@ -311,14 +307,7 @@ export default function AiTerminalChat() {
           {open && !isMobile ? (
             <X className="h-6 w-6 text-salon-brown" strokeWidth={2.25} />
           ) : (
-            <Image
-              src="/ai-sparkles-icon-dark.png"
-              alt=""
-              width={40}
-              height={40}
-              className="h-10 w-10 object-contain"
-              priority
-            />
+            <KossofConciergeSparkle className="h-[26px] w-[26px] text-salon-raspberry" />
           )}
         </button>
       )}
