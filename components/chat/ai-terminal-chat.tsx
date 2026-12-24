@@ -6,7 +6,7 @@ import KossofConciergeSparkle from "@/components/icons/kossof-concierge-sparkle"
 import { Chat, useChat, type UIMessage } from "@ai-sdk/react"
 import { usePostHog } from "@posthog/react"
 import { DefaultChatTransport } from "ai/ui"
-import { Send, X } from "lucide-react"
+import { MessageSquarePlus, Send, X } from "lucide-react"
 import {
   BOOKING_URL,
   CHAT_API_PATH,
@@ -84,11 +84,13 @@ export default function AiTerminalChat() {
     return new Chat<UIMessage>({ id: "kossof-ai-chat", transport, messages: initial })
   })
 
-  const { messages, sendMessage, status, error } = useChat<UIMessage>({ chat })
+  const { messages, sendMessage, status, error, stop, setMessages, clearError } =
+    useChat<UIMessage>({ chat })
 
   const aiLauncherBottom = FLOATING_BOTTOM_OFFSET_PX + MANGOMINT_FAB_HEIGHT_PX + FLOATING_STACK_GAP_PX
   const isStreaming = status === "submitted" || status === "streaming"
   const canSend = input.trim().length > 0 && !isStreaming
+  const hasUserMessages = messages.some((m) => m.role === "user")
 
   useEffect(() => {
     try {
@@ -140,6 +142,41 @@ export default function AiTerminalChat() {
     setOpen(false)
     posthog?.capture("chat_closed", { pathname, turn_index: turnIndexRef.current })
   }, [pathname, posthog])
+
+  const handleNewChat = useCallback(() => {
+    if (!hasUserMessages) return
+
+    const previousTurns = turnIndexRef.current
+    if (isStreaming) {
+      stop()
+    }
+    clearError()
+    pendingSendRef.current = null
+    setErrorBanner(null)
+    setInput("")
+    turnIndexRef.current = 0
+
+    try {
+      sessionStorage.removeItem(CHAT_SESSION_STORAGE_KEY)
+    } catch {
+      // ignore
+    }
+
+    setMessages([createWelcomeMessage()])
+
+    posthog?.capture("chat_new_session", {
+      pathname,
+      previous_turn_index: previousTurns,
+    })
+  }, [
+    hasUserMessages,
+    isStreaming,
+    stop,
+    clearError,
+    setMessages,
+    pathname,
+    posthog,
+  ])
 
   const handleLinkClick = useCallback(
     ({ href, label, isBooking }: { href: string; label: string; isBooking: boolean }) => {
@@ -235,14 +272,27 @@ export default function AiTerminalChat() {
         <p className="truncate text-[15px] font-semibold text-salon-brown">Kossof Concierge</p>
         <p className="truncate text-xs font-normal text-salon-brown/55">Kossof Salon &amp; Spa</p>
       </div>
-      <button
-        type="button"
-        onClick={handleClose}
-        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-black/[0.08] text-salon-brown/60 transition-colors hover:border-black/12 hover:bg-salon-taupe/40 hover:text-salon-brown"
-        aria-label="Close chat"
-      >
-        <X className="h-5 w-5" strokeWidth={2} />
-      </button>
+      <div className="flex shrink-0 items-center gap-1.5">
+        {hasUserMessages && (
+          <button
+            type="button"
+            onClick={handleNewChat}
+            title="New chat"
+            className="flex h-9 w-9 items-center justify-center rounded-full border border-black/[0.08] text-salon-brown/55 transition-colors hover:border-salon-raspberry/25 hover:bg-[#fff5f9] hover:text-salon-raspberry"
+            aria-label="New chat"
+          >
+            <MessageSquarePlus className="h-[18px] w-[18px]" strokeWidth={2} />
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={handleClose}
+          className="flex h-9 w-9 items-center justify-center rounded-full border border-black/[0.08] text-salon-brown/60 transition-colors hover:border-black/12 hover:bg-salon-taupe/40 hover:text-salon-brown"
+          aria-label="Close chat"
+        >
+          <X className="h-5 w-5" strokeWidth={2} />
+        </button>
+      </div>
     </div>
   )
 
