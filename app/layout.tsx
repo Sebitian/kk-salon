@@ -10,6 +10,7 @@ import PromotionsPopupLazy from "@/components/widgets/promotions-popup-lazy"
 import GoogleAnalytics from "@/components/analytics/google-analytics"
 import PostHogProvider from "@/components/analytics/posthog-provider"
 import MangomintOverlay from "@/components/booking/mangomint-overlay"
+import AiTerminalChatLazy from "@/components/chat/ai-terminal-chat-lazy"
 import { Analytics } from "@vercel/analytics/react"
 
 
@@ -88,6 +89,7 @@ export default function RootLayout({
           <Footer />
           <PromotionsPopupLazy />
           <AugustSpecialsWidgetLazy />
+          <AiTerminalChatLazy />
           {/* <WhatsAppWidget /> */}
         </PostHogProvider>
       </body>
