@@ -45,6 +45,9 @@ export type ChatLinkClickHandler = (payload: {
   isBooking: boolean
 }) => void
 
+const linkClassName =
+  "font-medium text-salon-raspberry underline underline-offset-[3px] decoration-salon-raspberry/35 transition-colors hover:text-[#a01570]"
+
 export function TerminalMessageContent({
   content,
   onLinkClick,
@@ -55,7 +58,7 @@ export function TerminalMessageContent({
   const segments = parseSegments(content)
 
   return (
-  <span className="whitespace-pre-wrap break-words">
+    <span className="whitespace-pre-wrap break-words [overflow-wrap:anywhere]">
       {segments.map((segment, index) => {
         if (segment.kind === "text") {
           return <span key={index}>{segment.value}</span>
@@ -65,16 +68,13 @@ export function TerminalMessageContent({
         const isBooking = href.includes("booking.mangomint.com") || href.includes("mangomint.com")
         const isInternal = href.startsWith("/") || href.startsWith(SITE_ORIGIN)
 
-        const className =
-          "text-[#7ee787] underline underline-offset-2 decoration-[#7ee787]/50 hover:text-[#aff5b4]"
-
         const handleClick = () => {
           onLinkClick?.({ href, label: segment.label, isBooking })
         }
 
         if (isInternal && href.startsWith("/")) {
           return (
-            <Link key={index} href={href} className={className} onClick={handleClick}>
+            <Link key={index} href={href} className={linkClassName} onClick={handleClick}>
               {segment.label}
             </Link>
           )
@@ -84,7 +84,7 @@ export function TerminalMessageContent({
           <a
             key={index}
             href={href}
-            className={className}
+            className={linkClassName}
             target={isBooking || !isInternal ? "_blank" : undefined}
             rel={isBooking || !isInternal ? "noopener noreferrer" : undefined}
             onClick={handleClick}

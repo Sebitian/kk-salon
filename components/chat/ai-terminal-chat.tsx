@@ -6,7 +6,7 @@ import { usePathname } from "next/navigation"
 import { Chat, useChat, type UIMessage } from "@ai-sdk/react"
 import { usePostHog } from "@posthog/react"
 import { DefaultChatTransport } from "ai/ui"
-import { X } from "lucide-react"
+import { Send, X } from "lucide-react"
 import {
   BOOKING_URL,
   CHAT_API_PATH,
@@ -20,6 +20,11 @@ import {
 } from "@/lib/chatbot/constants"
 import { inferFunnelStage, inferTopicCategory } from "@/lib/chatbot/infer-chat-metadata"
 import { TerminalMessageContent, isBookingUrl } from "@/components/chat/terminal-message-content"
+import {
+  useBodyScrollLock,
+  useIsMobileViewport,
+  useVisualViewportBox,
+} from "@/components/chat/use-mobile-chat-shell"
 
 const WELCOME_ID = "welcome"
 
@@ -49,7 +54,7 @@ function createWelcomeMessage(): UIMessage {
     parts: [
       {
         type: "text",
-        text: `kossof@spa — AI concierge (read-only)\nType a question about services, pricing on our website, hours, or team.\nFor live booking & availability → [Book Now](${BOOKING_URL}) or call ${SALON_PHONE}.`,
+        text: `Hi there—I'm the Kossof Concierge. I can help with services, website pricing, hours, and our team.\nFor live availability and booking, use [Book Now](${BOOKING_URL}) or call ${SALON_PHONE}.`,
       },
     ],
   }
@@ -58,6 +63,7 @@ function createWelcomeMessage(): UIMessage {
 export default function AiTerminalChat() {
   const pathname = usePathname()
   const posthog = usePostHog()
+  const isMobile = useIsMobileViewport()
   const [open, setOpen] = useState(false)
   const [input, setInput] = useState("")
   const [errorBanner, setErrorBanner] = useState<string | null>(null)
@@ -65,6 +71,10 @@ export default function AiTerminalChat() {
   const pendingSendRef = useRef<{ startedAt: number } | null>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
   const openedOnceRef = useRef(false)
+
+  const mobileShellActive = open && isMobile
+  const viewportBox = useVisualViewportBox(mobileShellActive)
+  useBodyScrollLock(mobileShellActive)
 
   const transport = useMemo(() => new DefaultChatTransport({ api: CHAT_API_PATH }), [])
 
@@ -77,6 +87,8 @@ export default function AiTerminalChat() {
   const { messages, sendMessage, status, error } = useChat<UIMessage>({ chat })
 
   const aiLauncherBottom = FLOATING_BOTTOM_OFFSET_PX + MANGOMINT_FAB_HEIGHT_PX + FLOATING_STACK_GAP_PX
+  const isStreaming = status === "submitted" || status === "streaming"
+  const canSend = input.trim().length > 0 && !isStreaming
 
   useEffect(() => {
     try {
@@ -91,7 +103,7 @@ export default function AiTerminalChat() {
     if (!open) return
     const el = scrollRef.current
     if (el) el.scrollTop = el.scrollHeight
-  }, [messages, open, status])
+  }, [messages, open, status, viewportBox])
 
   useEffect(() => {
     if (status !== "ready" || !pendingSendRef.current) return
@@ -112,10 +124,7 @@ export default function AiTerminalChat() {
 
   useEffect(() => {
     if (!error) return
-    setErrorBanner(
-      error.message ||
-        `Something went wrong. Call ${SALON_PHONE} or book online.`,
-    )
+    setErrorBanner(error.message || `Something went wrong. Call ${SALON_PHONE} or book online.`)
     pendingSendRef.current = null
   }, [error])
 
@@ -135,26 +144,17 @@ export default function AiTerminalChat() {
   const handleLinkClick = useCallback(
     ({ href, label, isBooking }: { href: string; label: string; isBooking: boolean }) => {
       if (isBooking || isBookingUrl(href)) {
-        posthog?.capture("chat_book_now_clicked", {
-          target_url: href,
-          label,
-          pathname,
-        })
+        posthog?.capture("chat_book_now_clicked", { target_url: href, label, pathname })
       } else {
-        posthog?.capture("chat_link_clicked", {
-          target_url: href,
-          label,
-          pathname,
-        })
+        posthog?.capture("chat_link_clicked", { target_url: href, label, pathname })
       }
     },
     [pathname, posthog],
   )
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault()
+  const submitMessage = async () => {
     const text = input.trim()
-    if (!text || status === "submitted" || status === "streaming") return
+    if (!text || isStreaming) return
 
     setErrorBanner(null)
     const turnIndex = turnIndexRef.current + 1
@@ -183,120 +183,200 @@ export default function AiTerminalChat() {
     }
   }
 
-  return (
-    <>
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    await submitMessage()
+  }
+
+  const messageList = (
+    <div className="flex flex-col gap-3">
+      {messages.map((message) => {
+        const text = getMessageText(message)
+        if (!text) return null
+        const isUser = message.role === "user"
+        return (
+          <div key={message.id} className={`flex ${isUser ? "justify-end" : "justify-start"}`}>
+            <div
+              className={
+                isUser
+                  ? "max-w-[88%] rounded-2xl rounded-br-md border border-salon-raspberry/12 bg-[#fdeef6] px-4 py-2.5 text-base leading-relaxed text-salon-brown"
+                  : "max-w-[92%] rounded-2xl rounded-bl-md border border-black/[0.06] bg-[#faf8f5] px-4 py-2.5 text-base leading-relaxed text-salon-brown/90"
+              }
+            >
+              {isUser ? (
+                text
+              ) : (
+                <TerminalMessageContent content={text} onLinkClick={handleLinkClick} />
+              )}
+            </div>
+          </div>
+        )
+      })}
+      {isStreaming && (
+        <div className="flex justify-start">
+          <div className="rounded-2xl rounded-bl-md border border-black/[0.06] bg-[#faf8f5] px-4 py-3">
+            <span className="inline-flex gap-1.5">
+              <span className="h-2 w-2 animate-pulse rounded-full bg-salon-raspberry/70" />
+              <span className="h-2 w-2 animate-pulse rounded-full bg-salon-raspberry/50 [animation-delay:150ms]" />
+              <span className="h-2 w-2 animate-pulse rounded-full bg-salon-raspberry/35 [animation-delay:300ms]" />
+            </span>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+
+  const chatHeader = (
+    <div className="flex shrink-0 items-center gap-3 border-b border-black/[0.06] bg-white px-4 py-3.5 sm:px-3.5 sm:py-3">
+      <Image
+        src="/ai-sparkles-icon-dark.png"
+        alt=""
+        width={28}
+        height={28}
+        className="h-7 w-7 shrink-0 object-contain"
+      />
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-[15px] font-semibold text-salon-brown">Kossof Concierge</p>
+        <p className="truncate text-xs font-normal text-salon-brown/55">Kossof Salon &amp; Spa</p>
+      </div>
       <button
         type="button"
-        onClick={open ? handleClose : handleOpen}
-        className="fixed z-[70] flex h-14 w-14 items-center justify-center rounded-full bg-white/90 shadow-[0_8px_28px_rgba(0,0,0,0.18)] backdrop-blur-sm transition-transform hover:scale-[1.03] focus:outline-none focus-visible:ring-2 focus-visible:ring-salon-blue/80 focus-visible:ring-offset-2"
-        style={{
-          right: FLOATING_BOTTOM_OFFSET_PX,
-          bottom: aiLauncherBottom,
-        }}
-        aria-label={open ? "Close AI assistant" : "Open AI assistant"}
-        aria-expanded={open}
+        onClick={handleClose}
+        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-black/[0.08] text-salon-brown/60 transition-colors hover:border-black/12 hover:bg-salon-taupe/40 hover:text-salon-brown"
+        aria-label="Close chat"
       >
-        {open ? (
-          <X className="h-6 w-6 text-[#1a1a1a]" strokeWidth={2.25} />
-        ) : (
-          <Image
-            src="/ai-sparkles-icon-dark.png"
-            alt=""
-            width={40}
-            height={40}
-            className="h-10 w-10 object-contain"
-            priority
-          />
-        )}
+        <X className="h-5 w-5" strokeWidth={2} />
       </button>
+    </div>
+  )
 
-      {open && (
-        <div
-          className="fixed z-[75] flex w-[min(100vw-1.25rem,24rem)] flex-col overflow-hidden rounded-lg border border-[#2d2d2d] bg-[#0c0c0c] font-mono text-[13px] text-[#e6e6e6] shadow-[0_24px_60px_rgba(0,0,0,0.45)]"
+  const errorBlock = errorBanner ? (
+    <div className="shrink-0 border-t border-black/[0.06] bg-[#fff5f8] px-4 py-3 text-base text-salon-brown">
+      <TerminalMessageContent content={errorBanner} onLinkClick={handleLinkClick} />{" "}
+      <a href={SALON_PHONE_TEL} className="font-medium text-salon-raspberry underline underline-offset-2">
+        {SALON_PHONE}
+      </a>
+    </div>
+  ) : null
+
+  const inputForm = (
+    <form
+      onSubmit={handleSubmit}
+      className="shrink-0 border-t border-black/[0.06] bg-white px-3 py-3"
+      style={{ paddingBottom: "max(0.75rem, env(safe-area-inset-bottom))" }}
+    >
+      <div className="box-border flex w-full max-w-full items-center gap-2 overflow-hidden">
+        <input
+          type="text"
+          value={input}
+          onChange={(e) => setInput(e.target.value)}
+          placeholder="Ask about services, pricing, hours…"
+          className="min-w-0 flex-1 rounded-full border border-black/[0.08] bg-white px-4 py-2.5 text-base leading-normal text-salon-brown placeholder:text-salon-brown/40 focus:border-salon-raspberry/40 focus:outline-none focus:ring-2 focus:ring-salon-raspberry/15 disabled:opacity-50"
+          autoComplete="off"
+          maxLength={2000}
+          disabled={isStreaming}
+          enterKeyHint="send"
+        />
+        <button
+          type="submit"
+          disabled={!canSend}
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-salon-raspberry text-white shadow-sm transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:bg-salon-raspberry/35"
+          aria-label="Send message"
+        >
+          <Send className="h-[18px] w-[18px]" strokeWidth={2.25} />
+        </button>
+      </div>
+    </form>
+  )
+
+  const shellSurface =
+    "box-border flex w-full max-w-[100vw] flex-col overflow-hidden bg-white font-sans text-salon-brown shadow-[0_20px_50px_rgba(37,28,24,0.12)]"
+
+  const desktopPanelBottom = aiLauncherBottom + MANGOMINT_FAB_HEIGHT_PX + FLOATING_STACK_GAP_PX
+
+  return (
+    <>
+      {(!open || !isMobile) && (
+        <button
+          type="button"
+          onClick={open ? handleClose : handleOpen}
+          className="fixed z-[70] flex h-14 w-14 items-center justify-center rounded-full bg-white shadow-[0_10px_32px_rgba(37,28,24,0.18)] transition-transform hover:scale-[1.03] focus:outline-none focus-visible:ring-2 focus-visible:ring-salon-raspberry focus-visible:ring-offset-2"
           style={{
             right: FLOATING_BOTTOM_OFFSET_PX,
-            bottom: aiLauncherBottom + MANGOMINT_FAB_HEIGHT_PX + FLOATING_STACK_GAP_PX,
+            bottom: aiLauncherBottom,
+          }}
+          aria-label={open ? "Close AI assistant" : "Open AI assistant"}
+          aria-expanded={open}
+        >
+          {open && !isMobile ? (
+            <X className="h-6 w-6 text-salon-brown" strokeWidth={2.25} />
+          ) : (
+            <Image
+              src="/ai-sparkles-icon-dark.png"
+              alt=""
+              width={40}
+              height={40}
+              className="h-10 w-10 object-contain"
+              priority
+            />
+          )}
+        </button>
+      )}
+
+      {open && isMobile && (
+        <>
+          <div
+            className="fixed inset-0 z-[190] bg-salon-brown/25 backdrop-blur-[1px]"
+            aria-hidden
+            onClick={handleClose}
+          />
+          <div
+            className={`fixed left-0 z-[200] ${shellSurface}`}
+            style={{
+              top: viewportBox ? viewportBox.offsetTop : 0,
+              height: viewportBox ? viewportBox.height : "100dvh",
+              paddingTop: "env(safe-area-inset-top)",
+              width: viewportBox ? viewportBox.width : "100%",
+            }}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Kossof AI assistant"
+          >
+            {chatHeader}
+            <div
+              ref={scrollRef}
+              className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain bg-white px-3 py-4"
+            >
+              {messageList}
+            </div>
+            {errorBlock}
+            {inputForm}
+          </div>
+        </>
+      )}
+
+      {open && !isMobile && (
+        <div
+          className={`fixed z-[75] rounded-2xl border border-black/[0.06] ${shellSurface}`}
+          style={{
+            right: FLOATING_BOTTOM_OFFSET_PX,
+            bottom: desktopPanelBottom,
+            width: "min(calc(100vw - 1.25rem), 24rem)",
             maxHeight: "min(70vh, 32rem)",
           }}
           role="dialog"
           aria-label="Kossof AI assistant"
         >
-          <div className="flex items-center gap-2 border-b border-[#2a2a2a] bg-[#141414] px-3 py-2">
-            <Image
-              src="/ai-sparkles-icon-light.png"
-              alt=""
-              width={22}
-              height={22}
-              className="h-[22px] w-[22px] shrink-0 object-contain opacity-90"
-            />
-            <div className="min-w-0 flex-1 truncate text-[11px] uppercase tracking-[0.14em] text-[#9ca3af]">
-              kossof — ai concierge
-            </div>
-            <button
-              type="button"
-              onClick={handleClose}
-              className="rounded p-1 text-[#9ca3af] hover:bg-[#222] hover:text-white"
-              aria-label="Close chat panel"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          </div>
-
+          {chatHeader}
           <div
             ref={scrollRef}
-            className="flex-1 space-y-3 overflow-y-auto px-3 py-3"
+            className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain bg-white px-3 py-3"
             style={{ minHeight: "12rem" }}
           >
-            {messages.map((message) => {
-              const text = getMessageText(message)
-              if (!text) return null
-              const isUser = message.role === "user"
-              return (
-                <div key={message.id} className="leading-relaxed">
-                  <div className={isUser ? "text-[#7dd3fc]" : "text-[#a3e635]"}>
-                    <span className="select-none text-[#6b7280]">{isUser ? "guest@" : "ai@"}kossof</span>
-                    <span className="text-[#4b5563]">:</span>{" "}
-                    {isUser ? (
-                      <span className="text-[#e5e7eb]">{text}</span>
-                    ) : (
-                      <TerminalMessageContent content={text} onLinkClick={handleLinkClick} />
-                    )}
-                  </div>
-                </div>
-              )
-            })}
-            {(status === "submitted" || status === "streaming") && (
-              <div className="animate-pulse text-[#6b7280]">
-                <span className="text-[#a3e635]">ai@kossof</span>
-                <span className="text-[#4b5563]">:</span> …
-              </div>
-            )}
+            {messageList}
           </div>
-
-          {errorBanner && (
-            <div className="border-t border-[#2a2a2a] bg-[#1a1010] px-3 py-2 text-[12px] text-[#fca5a5]">
-              <TerminalMessageContent content={errorBanner} onLinkClick={handleLinkClick} />{" "}
-              <a href={SALON_PHONE_TEL} className="text-[#7ee787] underline">
-                {SALON_PHONE}
-              </a>
-            </div>
-          )}
-
-          <form onSubmit={handleSubmit} className="border-t border-[#2a2a2a] bg-[#101010] px-2 py-2">
-            <div className="flex items-center gap-2">
-              <span className="shrink-0 select-none text-[#22d3ee]">&gt;</span>
-              <input
-                type="text"
-                value={input}
-                onChange={(e) => setInput(e.target.value)}
-                placeholder="Ask about services, pricing, hours…"
-                className="min-w-0 flex-1 bg-transparent py-1 text-[#f3f4f6] placeholder:text-[#6b7280] focus:outline-none"
-                autoComplete="off"
-                maxLength={2000}
-                disabled={status === "submitted" || status === "streaming"}
-              />
-            </div>
-          </form>
+          {errorBlock}
+          {inputForm}
         </div>
       )}
     </>
