@@ -13,11 +13,13 @@ import {
   logoutAdmin,
   upsertAdminVisitor,
 } from "@/components/admin/admin-api"
+import { mergeVisitorGroupsByContact } from "@/lib/admin/visitor-group-merge"
 import {
   buildVisitorGroups,
   isKnownVisitor,
   matchesPersonFilter,
   type PersonFilter,
+  type VisitorGroup,
   visitorDisplayTitle,
 } from "@/components/admin/visitor-helpers"
 import VisitorProfileDrawer from "@/components/admin/visitor-profile-drawer"
@@ -31,6 +33,7 @@ import { visitorLabelFromId } from "@/lib/supabase/visitor-label"
 const AUTO_REFRESH_MS = 5000
 
 type SessionViewId = "all" | string
+type MessageSortOrder = "newest" | "oldest"
 
 type EditDraft = {
   name: string
@@ -60,6 +63,27 @@ function formatWhen(iso: string | null) {
   }
 }
 
+function formatCloudWatchTimestamp(iso: string | null) {
+  if (!iso) return "—"
+  try {
+    const date = new Date(iso)
+    const parts = new Intl.DateTimeFormat("en-US", {
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hour12: false,
+    }).formatToParts(date)
+    const pick = (type: Intl.DateTimeFormatPartTypes) =>
+      parts.find((p) => p.type === type)?.value ?? ""
+    return `${pick("year")}-${pick("month")}-${pick("day")} ${pick("hour")}:${pick("minute")}:${pick("second")}`
+  } catch {
+    return iso
+  }
+}
+
 function draftFromVisitor(visitor: VisitorRow): EditDraft {
   return {
     name: visitor.name ?? "",
@@ -84,15 +108,24 @@ function KnownBadge({ known }: { known: boolean }) {
 }
 
 function computeMessageSessionIds(
-  sessions: ChatSessionRow[],
-  visitorId: string,
+  groupSessions: ChatSessionRow[],
   viewId: SessionViewId,
 ): string[] {
-  const visitorSessions = sessions.filter(
-    (s) => (s.visitor_id?.trim() || "unknown") === visitorId,
+  if (viewId === "all") return groupSessions.map((s) => s.id)
+  return groupSessions.some((s) => s.id === viewId) ? [viewId] : []
+}
+
+function findVisitorGroup(
+  groups: VisitorGroup[],
+  selectedId: string | null,
+): VisitorGroup | null {
+  if (!selectedId) return null
+  return (
+    groups.find(
+      (g) =>
+        g.visitorId === selectedId || g.memberVisitorIds.includes(selectedId),
+    ) ?? null
   )
-  if (viewId === "all") return visitorSessions.map((s) => s.id)
-  return visitorSessions.some((s) => s.id === viewId) ? [viewId] : []
 }
 
 function MessageBubble({ message }: { message: ChatMessageRow }) {
@@ -109,7 +142,9 @@ function MessageBubble({ message }: { message: ChatMessageRow }) {
         <span className="text-[11px] font-bold uppercase tracking-wide text-salon-brown/65">
           {isUser ? "Visitor" : "Concierge"}
         </span>
-        <span className="text-[10px] text-salon-brown/45">{formatWhen(message.created_at)}</span>
+        <span className="font-mono text-[10px] tabular-nums text-salon-brown/50">
+          {formatCloudWatchTimestamp(message.created_at)}
+        </span>
       </div>
       <div
         className={
@@ -164,6 +199,8 @@ export default function AdminChatsDashboard() {
   const [savingVisitor, setSavingVisitor] = useState(false)
   const [saveVisitorError, setSaveVisitorError] = useState<string | null>(null)
   const [profileDrawerOpen, setProfileDrawerOpen] = useState(false)
+  const [messageSortOrder, setMessageSortOrder] =
+    useState<MessageSortOrder>("newest")
 
   useEffect(() => {
     setProfileDrawerOpen(false)
@@ -185,19 +222,24 @@ export default function AdminChatsDashboard() {
   isEditingVisitorRef.current = isEditingVisitor
   editingVisitorIdRef.current = isEditingVisitor ? selectedVisitorId : null
 
-  const visitorGroups = useMemo(
-    () =>
-      buildVisitorGroups({
-        sessions,
-        visitorsById,
-        latestBySession: latestUserQuestionBySession,
-        firstBySession: firstUserQuestionBySession,
-      }),
-    [sessions, visitorsById, latestUserQuestionBySession, firstUserQuestionBySession],
-  )
+  const visitorGroups = useMemo(() => {
+    const base = buildVisitorGroups({
+      sessions,
+      visitorsById,
+      latestBySession: latestUserQuestionBySession,
+      firstBySession: firstUserQuestionBySession,
+    })
+    return mergeVisitorGroupsByContact(
+      base,
+      latestUserQuestionBySession,
+      firstUserQuestionBySession,
+    )
+  }, [sessions, visitorsById, latestUserQuestionBySession, firstUserQuestionBySession])
 
-  const selectedGroup =
-    visitorGroups.find((g) => g.visitorId === selectedVisitorId) ?? null
+  const visitorGroupsRef = useRef(visitorGroups)
+  visitorGroupsRef.current = visitorGroups
+
+  const selectedGroup = findVisitorGroup(visitorGroups, selectedVisitorId)
 
   const selectedVisitor = selectedGroup?.visitor ?? null
 
@@ -259,12 +301,13 @@ export default function AdminChatsDashboard() {
         let messageSessionIds = options?.messageSessionIds
         const visitorId = selectedVisitorIdRef.current
         if (visitorId && (!messageSessionIds || messageSessionIds.length === 0)) {
-          const source = options?.sessionsSnapshot ?? sessionsRef.current
-          messageSessionIds = computeMessageSessionIds(
-            source,
-            visitorId,
-            sessionViewIdRef.current,
-          )
+          const group = findVisitorGroup(visitorGroupsRef.current, visitorId)
+          if (group) {
+            messageSessionIds = computeMessageSessionIds(
+              group.sessions,
+              sessionViewIdRef.current,
+            )
+          }
         }
 
         const bundle = await fetchAdminChatsBundle(
@@ -324,11 +367,9 @@ export default function AdminChatsDashboard() {
       setMessages([])
       return
     }
-    const ids = computeMessageSessionIds(
-      sessionsRef.current,
-      selectedVisitorId,
-      sessionViewId,
-    )
+    const group = findVisitorGroup(visitorGroupsRef.current, selectedVisitorId)
+    if (!group) return
+    const ids = computeMessageSessionIds(group.sessions, sessionViewId)
     void loadAdminData({ messageSessionIds: ids })
   }, [selectedVisitorId, sessionViewId, authenticated, loadAdminData])
 
@@ -364,9 +405,17 @@ export default function AdminChatsDashboard() {
     const prev = prevMessageCountRef.current
     prevMessageCountRef.current = count
     if (count > prev && prev > 0) {
-      messagesEndRef.current?.scrollIntoView({ behavior: "smooth" })
+      if (messageSortOrder === "newest") {
+        messagesScrollRef.current?.scrollTo({ top: 0, behavior: "smooth" })
+      } else {
+        messagesEndRef.current?.scrollIntoView({ behavior: "smooth" })
+      }
     }
-  }, [messages])
+  }, [messages, messageSortOrder])
+
+  useEffect(() => {
+    messagesScrollRef.current?.scrollTo({ top: 0, behavior: "auto" })
+  }, [messageSortOrder])
 
   const filteredGroups = useMemo(() => {
     const q = search.trim().toLowerCase()
@@ -396,8 +445,11 @@ export default function AdminChatsDashboard() {
     if (sessionViewId !== "all") {
       return list.filter((s) => s.id === sessionViewId)
     }
-    return list.sort((a, b) => a.started_at.localeCompare(b.started_at))
-  }, [selectedGroup, sessionViewId])
+    if (messageSortOrder === "oldest") {
+      return list.sort((a, b) => a.started_at.localeCompare(b.started_at))
+    }
+    return list
+  }, [selectedGroup, sessionViewId, messageSortOrder])
 
   const messagesBySession = useMemo(() => {
     const map = new Map<string, ChatMessageRow[]>()
@@ -409,13 +461,28 @@ export default function AdminChatsDashboard() {
     return map
   }, [messages])
 
+  const displayMessages = useMemo(() => {
+    const rows: { message: ChatMessageRow; session: ChatSessionRow }[] = []
+    for (const session of timelineSessions) {
+      for (const message of messagesBySession.get(session.id) ?? []) {
+        rows.push({ message, session })
+      }
+    }
+    rows.sort((a, b) => {
+      const cmp = a.message.created_at.localeCompare(b.message.created_at)
+      return messageSortOrder === "newest" ? -cmp : cmp
+    })
+    return rows
+  }, [timelineSessions, messagesBySession, messageSortOrder])
+
   const handleRefresh = async () => {
     if (pollInFlightRef.current) return
     pollInFlightRef.current = true
     setRefreshing(true)
     try {
-      const ids = selectedVisitorId
-        ? computeMessageSessionIds(sessionsRef.current, selectedVisitorId, sessionViewId)
+      const group = findVisitorGroup(visitorGroupsRef.current, selectedVisitorId)
+      const ids = group
+        ? computeMessageSessionIds(group.sessions, sessionViewId)
         : undefined
       await loadAdminData({ messageSessionIds: ids })
     } finally {
@@ -834,6 +901,40 @@ export default function AdminChatsDashboard() {
                   </div>
                 )}
 
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  <span className="text-[10px] font-semibold uppercase tracking-wide text-salon-brown/45">
+                    Order
+                  </span>
+                  <div
+                    className="inline-flex rounded-full border border-black/[0.08] bg-white p-0.5 text-[11px] font-medium"
+                    role="group"
+                    aria-label="Message sort order"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => setMessageSortOrder("newest")}
+                      className={`rounded-full px-2.5 py-1 ${
+                        messageSortOrder === "newest"
+                          ? "bg-salon-raspberry text-white"
+                          : "text-salon-brown/70 hover:bg-[#faf8f5]"
+                      }`}
+                    >
+                      Newest first
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setMessageSortOrder("oldest")}
+                      className={`rounded-full px-2.5 py-1 ${
+                        messageSortOrder === "oldest"
+                          ? "bg-salon-raspberry text-white"
+                          : "text-salon-brown/70 hover:bg-[#faf8f5]"
+                      }`}
+                    >
+                      Oldest first
+                    </button>
+                  </div>
+                </div>
+
                 {selectedGroup.sessions.length > 1 && (
                   <div className="relative mt-3 min-w-0 max-w-full">
                     <div className="flex gap-2 overflow-x-auto pb-1 pr-6 [scrollbar-width:thin]">
@@ -876,33 +977,37 @@ export default function AdminChatsDashboard() {
                 className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 md:px-6"
               >
                 <div className="mx-auto flex max-w-2xl flex-col gap-5 pb-4">
-                  {timelineSessions.map((session) => {
-                    const sessionMessages = messagesBySession.get(session.id) ?? []
-                    if (sessionMessages.length === 0) return null
-                    const showDivider = sessionViewId === "all" && selectedGroup.sessions.length > 1
+                  {displayMessages.map((row, index) => {
+                    const prev = displayMessages[index - 1]
+                    const showDivider =
+                      sessionViewId === "all" &&
+                      selectedGroup.sessions.length > 1 &&
+                      (!prev || prev.session.id !== row.session.id)
                     return (
-                      <div key={session.id} className="flex flex-col gap-4">
+                      <div key={row.message.id} className="flex flex-col gap-4">
                         {showDivider && (
                           <div className="sticky top-0 z-[1] -mx-1 rounded-lg border border-black/[0.06] bg-white/95 px-3 py-2 text-xs text-salon-brown/65 shadow-sm backdrop-blur-sm">
-                            <span className="font-semibold text-salon-brown">
-                              {formatWhen(session.started_at)}
+                            <span className="font-mono tabular-nums text-[10px] text-salon-brown/55">
+                              {formatCloudWatchTimestamp(row.session.started_at)}
                             </span>
-                            <span> · {session.page_path || "/"}</span>
-                            <span> · {session.message_count} msgs</span>
-                            {session.clicked_book_now && (
+                            <span className="font-semibold text-salon-brown">
+                              {" "}
+                              · {formatWhen(row.session.started_at)}
+                            </span>
+                            <span> · {row.session.page_path || "/"}</span>
+                            <span> · {row.session.message_count} msgs</span>
+                            {row.session.clicked_book_now && (
                               <span className="ml-2 rounded-full bg-salon-raspberry/10 px-2 py-0.5 font-medium text-salon-raspberry">
                                 Booked
                               </span>
                             )}
                           </div>
                         )}
-                        {sessionMessages.map((message) => (
-                          <MessageBubble key={message.id} message={message} />
-                        ))}
+                        <MessageBubble message={row.message} />
                       </div>
                     )
                   })}
-                  {messages.length === 0 && (
+                  {displayMessages.length === 0 && (
                     <p className="text-sm text-salon-brown/50">No messages in this view yet.</p>
                   )}
                   <div ref={messagesEndRef} />

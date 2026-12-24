@@ -9,6 +9,8 @@ export type PersonFilter = "all" | "known" | "anonymous" | "needs_callback"
 
 export type VisitorGroup = {
   visitorId: string
+  /** All visitor_id values merged into this person (includes `visitorId`). */
+  memberVisitorIds: string[]
   visitor: VisitorRow
   sessions: ChatSessionRow[]
   latestActivityAt: string
@@ -96,6 +98,7 @@ export function buildVisitorGroups(input: {
       ""
     groups.push({
       visitorId,
+      memberVisitorIds: [visitorId],
       visitor: resolveVisitor(visitorId, input.visitorsById),
       sessions: sortedSessions,
       latestActivityAt,
