@@ -13,11 +13,26 @@ import {
 import { IMAGES } from "@/lib/cloudinary"
 
 const carouselImages = [
-  { src: IMAGES.tymo, alt: "Salon style photo 1" },
-  { src: IMAGES.mostafa, alt: "Salon style photo 4" },
-  { src: IMAGES.aliPazani, alt: "Salon style photo 2" },
-  { src: IMAGES.nathan, alt: "Salon style photo 5" },
-  { src: IMAGES.rosa, alt: "Salon style photo 3" },
+  {
+    src: IMAGES.tymo,
+    alt: "Stylist blow-drying layered brunette hair at Kossof Salon Spa in Lincolnshire, IL",
+  },
+  {
+    src: IMAGES.mostafa,
+    alt: "Precision men's haircut and grooming at Kossof Salon Spa",
+  },
+  {
+    src: IMAGES.aliPazani,
+    alt: "Dimensional balayage and color styling at Kossof Salon Spa",
+  },
+  {
+    src: IMAGES.nathan,
+    alt: "Textured men's styling and beard grooming at Kossof Salon Spa",
+  },
+  {
+    src: IMAGES.rosa,
+    alt: "Elegant updo and formal occasion hairstyling at Kossof Salon Spa",
+  },
 ]
 
 export default function WhyChooseUsSection() {

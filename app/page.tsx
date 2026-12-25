@@ -1,5 +1,7 @@
+import type { Metadata } from "next"
 import Link from "next/link"
 import Image from "next/image"
+import { SITE_URL } from "@/lib/site"
 import { Dancing_Script } from "next/font/google"
 import HeroSection from "@/components/home/hero-section"
 import ServicesOverview from "@/components/home/services-overview"
@@ -21,6 +23,14 @@ const dancingScript = Dancing_Script({
   weight: ["500", "700"],
 })
 
+export const metadata: Metadata = {
+  alternates: {
+    canonical: SITE_URL,
+  },
+  openGraph: {
+    url: SITE_URL,
+  },
+}
 
 export default function Home() {
   return (

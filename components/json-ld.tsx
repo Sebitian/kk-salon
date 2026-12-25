@@ -1,5 +1,5 @@
-import { IMAGES } from "@/lib/cloudinary"
 import { SALON_LANGUAGE_NAMES } from "@/lib/languages"
+import { LOGO_ABSOLUTE_URL, SITE_URL } from "@/lib/site"
 
 export default function JsonLd() {
   const schema = {
@@ -8,14 +8,14 @@ export default function JsonLd() {
     {
       "@type": "WebSite",
       "name": "Kossof Salon Spa",
-      "url": "https://kossofsalonspa.com",
+      "url": SITE_URL,
       "description": "Kossof Salon Spa in Lincolnshire, IL offers luxury hair, nail, and beauty services."
     },
     {
-      "@type": "BeautySalon",
+      "@type": ["BeautySalon", "HairSalon"],
       "name": "Kossof Salon Spa",
-      "image": IMAGES.klogo,
-      "url": "https://kossofsalonspa.com",
+      "image": LOGO_ABSOLUTE_URL,
+      "url": SITE_URL,
       "telephone": "847-821-6604",
       "email": "info@kossofsalonspa.com",
       "address": {

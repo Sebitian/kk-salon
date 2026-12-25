@@ -178,3 +178,13 @@ export const TEAM_CATEGORIES: TeamCategory[] = [
 export function getAllTeamMembers(): TeamMember[] {
   return TEAM_CATEGORIES.flatMap((c) => c.members)
 }
+
+export function teamPortraitAlt(member: TeamMember): string {
+  if (member.id === "keeley") {
+    return "Keeley Kossof, Co-Owner of Kossof Salon Spa"
+  }
+  if (member.id === "amy") {
+    return "Amy Kraaz, Co-Owner of Kossof Salon Spa"
+  }
+  return `${member.name}, ${member.title} at Kossof Salon Spa`
+}

@@ -407,14 +407,14 @@ export default function ServicesContent({
     "@type": "ItemList",
     "name": schemaName,
     "description": schemaDescription,
-    "numberOfItems": allItemsCount,
+    "numberOfItems": sections.length,
     "itemListElement": sections.map((section, idx) => ({
       "@type": "Service",
       "position": idx + 1,
       "name": section.title,
       "description": section.intro ?? "",
       "provider": {
-        "@type": "LocalBusiness",
+        "@type": ["BeautySalon", "HairSalon"],
         "name": "Kossof Salon Spa",
       },
     })),

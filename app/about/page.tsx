@@ -1,21 +1,24 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import MeetTeamSection from "@/components/home/meet-team-section";
+import JsonLdScript from "@/components/seo/json-ld-script";
+import { absoluteUrl, breadcrumbListJsonLd, SITE_URL } from "@/lib/site";
 
 export const metadata: Metadata = {
-  title: "About Us - Kossof Salon Spa | Lincolnshire Hair Salon",
+  title: "About Us | Lincolnshire Hair Salon",
   description:
     "Learn about Kossof Salon Spa, created by Keeley Kossof and Amy Kraaz. Built on the Kossof legacy of excellence spanning over 50 years and a commitment to Luxury, Beauty, and Experience in every visit.",
   openGraph: {
-    title: "About Kossof Salon Spa - Lincolnshire's Premier Hair Salon",
+    title: "About Us | Lincolnshire Hair Salon",
     description:
       "Discover the story behind Kossof Salon Spa—created by Keeley Kossof and Amy Kraaz and built on the Kossof legacy of excellence spanning over 50 years.",
     type: "website",
     locale: "en_US",
     siteName: "Kossof Salon Spa",
+    url: absoluteUrl("/about"),
     images: [
       {
-        url: "https://kossofsalonspa.com/keeley.jpg",
+        url: `${SITE_URL}/keeley.jpg`,
         width: 1200,
         height: 630,
         alt: "Keeley Kossof and Amy Kraaz - Founders of Kossof Salon Spa",
@@ -23,7 +26,7 @@ export const metadata: Metadata = {
     ],
   },
   alternates: {
-    canonical: "https://kossofsalonspa.com/about",
+    canonical: absoluteUrl("/about"),
   },
 };
 
@@ -33,11 +36,11 @@ const foundersSchema = {
   "@graph": [
     {
       "@type": "Person",
-      "@id": "https://kossofsalonspa.com/about#keeley-kossof",
+      "@id": `${SITE_URL}/about#keeley-kossof`,
       name: "Keeley Kossof",
       jobTitle: "Co-Founder & Master Stylist",
       worksFor: {
-        "@type": "HairSalon",
+        "@type": ["BeautySalon", "HairSalon"],
         name: "Kossof Salon Spa",
       },
       knowsAbout: [
@@ -52,11 +55,11 @@ const foundersSchema = {
     },
     {
       "@type": "Person",
-      "@id": "https://kossofsalonspa.com/about#amy-kraaz",
+      "@id": `${SITE_URL}/about#amy-kraaz`,
       name: "Amy Kraaz",
       jobTitle: "Co-Founder & Master Stylist",
       worksFor: {
-        "@type": "HairSalon",
+        "@type": ["BeautySalon", "HairSalon"],
         name: "Kossof Salon Spa",
       },
       knowsAbout: [
@@ -76,17 +79,17 @@ const aboutSchema = {
   "@context": "https://schema.org",
   "@type": "AboutPage",
   mainEntity: {
-    "@type": "HairSalon",
+    "@type": ["BeautySalon", "HairSalon"],
     name: "Kossof Salon Spa",
     description:
       "Kossof Salon Spa was created by Keeley Kossof and Amy Kraaz and is built on the Kossof legacy of excellence spanning over 50 years—delivering Luxury, Beauty, and Experience in every visit.",
     foundingDate: "2024",
     founders: [
       {
-        "@id": "https://kossofsalonspa.com/about#keeley-kossof"
+        "@id": `${SITE_URL}/about#keeley-kossof`,
       },
       {
-        "@id": "https://kossofsalonspa.com/about#amy-kraaz"
+        "@id": `${SITE_URL}/about#amy-kraaz`,
       },
     ],
     address: {
@@ -142,6 +145,7 @@ const aboutSchema = {
     hasOfferCatalog: {
       "@type": "OfferCatalog",
       name: "Hair & Spa Services",
+      numberOfItems: 4,
       itemListElement: [
         {
           "@type": "Offer",
@@ -182,9 +186,9 @@ const aboutSchema = {
 
 const localBusinessSchema = {
   "@context": "https://schema.org",
-  "@type": "HairSalon",
+  "@type": ["BeautySalon", "HairSalon"],
   name: "Kossof Salon Spa",
-  image: "https://kossofsalonspa.com/keeley.jpg",
+  image: `${SITE_URL}/keeley.jpg`,
   address: {
     "@type": "PostalAddress",
     streetAddress: "185 N Milwaukee Avenue, Suite 120",
@@ -222,7 +226,7 @@ const localBusinessSchema = {
     },
   ],
   priceRange: "$$",
-  url: "https://kossofsalonspa.com",
+  url: SITE_URL,
   sameAs: [
     "https://www.facebook.com/kossofsalonspa",
     "https://www.instagram.com/kossofsalonspa",
@@ -230,67 +234,18 @@ const localBusinessSchema = {
   ]
 };
 
-const faqSchema = {
-  "@context": "https://schema.org",
-  "@type": "FAQPage",
-  mainEntity: [
-    {
-      "@type": "Question",
-      name: "Who founded Kossof Salon Spa?",
-      acceptedAnswer: {
-        "@type": "Answer",
-        text: "Kossof Salon Spa was created by Keeley Kossof and Amy Kraaz. They built their careers working alongside Keeley’s father, Teddie Kossof, at the renowned Teddie Kossof Salon Spa, and went on to found a destination built on excellence, integrity, and an elevated guest experience."
-      }
-    },
-    {
-      "@type": "Question",
-      name: "What services does Kossof Salon Spa offer?",
-      acceptedAnswer: {
-        "@type": "Answer",
-        text: "We specialize in custom hair color (including balayage and highlights), precision cuts, hair extensions, and spa services. Our team brings over 30 years of expertise to every appointment."
-      }
-    },
-    {
-      "@type": "Question",
-      name: "Where is Kossof Salon Spa located?",
-      acceptedAnswer: {
-        "@type": "Answer",
-        text: "We're located at 185 N Milwaukee Avenue, Suite 120, Lincolnshire, IL 60069. We serve Lincolnshire and surrounding North Shore communities including Buffalo Grove, Deerfield, Lake Forest, and Bannockburn."
-      }
-    },
-    {
-      "@type": "Question",
-      name: "What areas does Kossof Salon Spa serve?",
-      acceptedAnswer: {
-        "@type": "Answer",
-        text: "We proudly serve Lincolnshire, Buffalo Grove, Deerfield, Lake Forest, Bannockburn, Riverwoods, and the surrounding North Shore Chicago suburbs."
-      }
-    }
-  ]
-};
+const breadcrumbs = breadcrumbListJsonLd([
+  { name: "Home", path: "/" },
+  { name: "About Us", path: "/about" },
+]);
 
 export default function AboutPage() {
   return (
     <>
-      {/* Enhanced Structured Data */}
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(foundersSchema) }}
-      />
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(aboutSchema) }}
-      />
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{
-          __html: JSON.stringify(localBusinessSchema),
-        }}
-      />
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(faqSchema) }}
-      />
+      <JsonLdScript data={foundersSchema} />
+      <JsonLdScript data={aboutSchema} />
+      <JsonLdScript data={localBusinessSchema} />
+      <JsonLdScript data={breadcrumbs} />
 
       <div className="pt-32 sm:pt-36 bg-[#faf8f5]" style={{ fontFamily: "var(--font-montserrat), sans-serif" }}>
         <MeetTeamSection />

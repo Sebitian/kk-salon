@@ -4,7 +4,7 @@ export default function LocationMap() {
   return (
     <div className="rounded-lg overflow-hidden shadow-md h-[400px]">
       <iframe
-        src="https://maps.google.com/maps?q=Salon%20Bennett%2C%20185%20N%20Milwaukee%20Ave%20Suite%20120%2C%20Lincolnshire%2C%20IL%2060069&t=&z=15&ie=UTF8&iwloc=&output=embed"
+        src="https://maps.google.com/maps?q=Kossof+Salon+Spa%2C+185+N+Milwaukee+Ave+Suite+120%2C+Lincolnshire%2C+IL+60069&t=&z=15&ie=UTF8&iwloc=&output=embed"
         width="100%"
         height="100%"
         style={{ border: 0 }}

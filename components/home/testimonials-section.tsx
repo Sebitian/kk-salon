@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react"
 import useEmblaCarousel from "embla-carousel-react"
+import { SITE_URL } from "@/lib/site"
 
 const testimonials = [
   {
@@ -84,13 +85,17 @@ export default function TestimonialsSection() {
   )
 
   return (
-    <section 
+    <section
       className="pt-12 sm:pt-14 pb-8 sm:pb-10 px-4 relative overflow-hidden"
-      style={{ 
-        backgroundColor: '#ede7e4',
-        fontFamily: 'var(--font-montserrat), sans-serif'
+      style={{
+        backgroundColor: "#ede7e4",
+        fontFamily: "var(--font-montserrat), sans-serif",
       }}
+      itemScope
+      itemType="https://schema.org/BeautySalon"
     >
+      <meta itemProp="name" content="Kossof Salon Spa" />
+      <link itemProp="url" href={SITE_URL} />
       {/* Subtle shadow effect in bottom right */}
       <div 
         className="absolute bottom-0 right-0 w-96 h-96 opacity-10 pointer-events-none"
@@ -125,15 +130,16 @@ export default function TestimonialsSection() {
                   {/* Fixed Height Container for Testimonial */}
                   <div className="min-h-[250px] lg:min-h-[300px] flex flex-col justify-center space-y-6 sm:space-y-7 select-none">
                     {/* Quote with Schema Markup */}
-                    <blockquote 
+                    <blockquote
                       className="text-base lg:text-lg leading-relaxed max-w-3xl mx-auto px-4 font-medium italic"
-                      style={{ color: '#251c18' }}
+                      style={{ color: "#251c18" }}
                       itemProp="review"
                       itemScope
                       itemType="https://schema.org/Review"
                     >
-                      <meta itemProp="itemReviewed" content="Kossof Salon Spa" />
-                      <meta itemProp="author" content={t.name} />
+                      <span itemProp="author" itemScope itemType="https://schema.org/Person">
+                        <meta itemProp="name" content={t.name} />
+                      </span>
                       <div itemProp="reviewRating" itemScope itemType="https://schema.org/Rating">
                         <meta itemProp="ratingValue" content={t.rating.toString()} />
                         <meta itemProp="bestRating" content="5" />

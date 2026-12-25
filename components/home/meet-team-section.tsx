@@ -11,12 +11,13 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import { TEAM_CATEGORIES, type TeamMember } from "@/lib/team-data"
+import { TEAM_CATEGORIES, teamPortraitAlt, type TeamMember } from "@/lib/team-data"
 
 export default function MeetTeamSection() {
   const pathname = usePathname()
   const onAboutPage = pathname === "/about"
   const [bioMember, setBioMember] = useState<TeamMember | null>(null)
+  const PageHeading = onAboutPage ? "h1" : "h2"
 
   return (
     <section id="our-experts" className="pt-0 pb-24 px-4 bg-[#faf8f5]">
@@ -26,9 +27,9 @@ export default function MeetTeamSection() {
           style={{ fontFamily: "var(--font-montserrat), sans-serif" }}
         >
           <div className="text-center space-y-4">
-            <h2 className="text-4xl sm:text-5xl lg:text-6xl font-bold tracking-tight text-salon-brown">
+            <PageHeading className="text-4xl sm:text-5xl lg:text-6xl font-bold tracking-tight text-salon-brown">
               Our Experts
-            </h2>
+            </PageHeading>
             <div className="w-24 h-1 bg-salon-blue mx-auto mt-3" />
             <p className="text-salon-brown/80 text-base lg:text-lg leading-relaxed max-w-3xl mx-auto italic font-light pt-2">
               Our vision is to deliver <strong>Luxury, Beauty, and Experience</strong> in every visit—within a welcoming,
@@ -66,7 +67,7 @@ export default function MeetTeamSection() {
                             {member.imageUrl ? (
                             <Image
                               src={member.imageUrl}
-                              alt=""
+                              alt={teamPortraitAlt(member)}
                               fill
                               sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
                               className="object-cover object-top pointer-events-none select-none"

@@ -129,6 +129,7 @@ export default function Footer() {
               <Link href="/spa-services" className="block hover:text-salon-blue transition-colors">Spa Services</Link>
               <Link href="/weddings-services" className="block hover:text-salon-blue transition-colors">weddings / events</Link>
               <Link href="/about" className="block hover:text-salon-blue transition-colors">About Us</Link>
+              <Link href="/gallery" className="block hover:text-salon-blue transition-colors">Gallery</Link>
               <Link href="/faq" className="block hover:text-salon-blue transition-colors">FAQ</Link>
             </div>
             <Button asChild className="bg-salon-raspberry hover:bg-salon-raspberry/90 text-white rounded-sm tracking-widest text-xs h-11 px-6">
