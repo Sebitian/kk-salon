@@ -3,7 +3,13 @@ import WeddingsServicesHero from "@/components/services/weddings-services-hero"
 import ServicesContent from "@/components/services/services-content"
 import { WEDDINGS_SERVICES_SECTIONS } from "@/components/services/weddings-services-data"
 import JsonLdScript from "@/components/seo/json-ld-script"
+import { openGraphImageMeta } from "@/lib/cloudinary"
 import { absoluteUrl, breadcrumbListJsonLd } from "@/lib/site"
+
+const weddingsOgImage = openGraphImageMeta(
+  "HAIRSTYLE_wir8yz",
+  "Bridal and formal hairstyling at Kossof Salon Spa in Lincolnshire, IL",
+)
 
 export const metadata: Metadata = {
   title: "Weddings & Events | Bridal Hair & Makeup",
@@ -18,14 +24,14 @@ export const metadata: Metadata = {
       "Bridal hair and makeup services for weddings and events, with in-salon and on-location options.",
     type: "website",
     url: absoluteUrl("/weddings-services"),
-    images: [
-      {
-        url: "https://images.unsplash.com/photo-1519741497674-611481863552?w=1200&h=630&fit=crop",
-        width: 1200,
-        height: 630,
-        alt: "Bridal hair and makeup styling",
-      },
-    ],
+    images: [weddingsOgImage],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Weddings & Events | Bridal Hair & Makeup",
+    description:
+      "Bridal hair and makeup services for weddings and events, with in-salon and on-location options.",
+    images: [weddingsOgImage.url],
   },
 }
 

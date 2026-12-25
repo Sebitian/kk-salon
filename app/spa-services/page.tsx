@@ -3,7 +3,13 @@ import SpaServicesHero from "@/components/services/spa-services-hero"
 import ServicesContent from "@/components/services/services-content"
 import { SPA_SERVICES_SECTIONS } from "@/components/services/spa-services-data"
 import JsonLdScript from "@/components/seo/json-ld-script"
+import { openGraphImageMeta } from "@/lib/cloudinary"
 import { absoluteUrl, breadcrumbListJsonLd } from "@/lib/site"
+
+const spaOgImage = openGraphImageMeta(
+  "AFACIALL_csvucq",
+  "Luxury facial treatment at Kossof Salon Spa in Lincolnshire, IL",
+)
 
 export const metadata: Metadata = {
   title: "Spa Services & Pricing | Facials, Massage & Body",
@@ -18,14 +24,14 @@ export const metadata: Metadata = {
       "Luxury spa services including makeup artistry, facials, body treatments, and massage therapies. View our full pricing menu and book your appointment.",
     type: "website",
     url: absoluteUrl("/spa-services"),
-    images: [
-      {
-        url: "https://images.unsplash.com/photo-1544161515-4ab6ce6db874?w=1200&h=630&fit=crop",
-        width: 1200,
-        height: 630,
-        alt: "Luxury spa treatment setting",
-      },
-    ],
+    images: [spaOgImage],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Spa Services & Pricing | Facials, Massage & Body",
+    description:
+      "Luxury spa services including makeup artistry, facials, body treatments, and massage therapies.",
+    images: [spaOgImage.url],
   },
 }
 

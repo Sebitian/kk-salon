@@ -6,6 +6,22 @@ export function cloudinaryImage(publicId: string, transforms = "f_auto,q_auto") 
   return `${BASE_URL}/image/upload/${transforms}/${publicId}`
 }
 
+const OG_IMAGE_TRANSFORMS = "f_auto,q_auto,w_1200,h_630,c_fill"
+
+/** Open Graph / Twitter card image (1200×630) from Cloudinary */
+export function openGraphCloudinaryImage(publicId: string) {
+  return cloudinaryImage(publicId, OG_IMAGE_TRANSFORMS)
+}
+
+export function openGraphImageMeta(publicId: string, alt: string) {
+  return {
+    url: openGraphCloudinaryImage(publicId),
+    width: 1200,
+    height: 630,
+    alt,
+  } as const
+}
+
 export function cloudinaryVideo(publicId: string, transforms = "f_auto,q_auto:best") {
   return `${BASE_URL}/video/upload/${transforms}/${publicId}`
 }

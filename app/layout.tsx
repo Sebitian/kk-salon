@@ -56,11 +56,6 @@ export const metadata: Metadata = {
     description: "Premier salon and spa in Lincolnshire offering expert hair, nail, and beauty services.",
     images: [IMAGES.klogo],
   },
-  icons: {
-    icon: IMAGES.klogo,
-    shortcut: IMAGES.klogo,
-    apple: IMAGES.klogo,
-  },
   robots: {
     index: true,
     follow: true,

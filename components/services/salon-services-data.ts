@@ -1020,8 +1020,8 @@ const SALON_NAIL_BASE_SECTION: ServicesSection = {
   textLeftOnDesktop: false,
   textPanelBgClassName: "bg-white",
   image: {
-    src: "https://images.unsplash.com/photo-1610992015732-2449b76344bc?w=1920&h=1200&fit=crop&auto=format&q=85",
-    alt: "Nail care and manicure tools on a clean workstation",
+    src: cloudinaryImage("PEDICURE_nlvtoz"),
+    alt: "Luxury pedicure service at Kossof Salon Spa, Lincolnshire, IL",
   },
   groups: [
     {
